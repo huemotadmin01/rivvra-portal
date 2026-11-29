@@ -11,7 +11,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Loader2, FileSignature, X, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import employeeApi from '../../utils/employeeApi';
 
-const TITLES = { experience: 'Experience Letter', relieving: 'Relieving Letter', internship: 'Internship Certificate' };
+const TITLES = { experience: 'Experience Letter', relieving: 'Relieving Letter', internship: 'Internship Certificate', increment: 'Increment Letter', dualpolicy: 'Dual Employment Policy' };
 const PERF = [
   { v: 'none', label: 'No performance line', hint: 'Dates and designation only' },
   { v: 'satisfactory', label: 'Satisfactory', hint: '“…conduct and performance were satisfactory.”' },
@@ -57,12 +57,13 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
 
   if (!show) return null;
   const title = TITLES[type] || 'Letter';
+  const byEmployee = type === 'dualpolicy'; // the employee signs it; nobody signs for the company
   const v = data?.values || {};
   const problems = data?.problems || [];
   const existing = data?.existing;
   const awaiting = existing?.state === 'sent';
   const issued = existing?.state === 'signed';
-  const canSend = !loading && !sending && data && problems.length === 0 && !awaiting && signatoryEmail && (!issued || reason.trim().length >= 5);
+  const canSend = !loading && !sending && data && problems.length === 0 && !awaiting && (signatoryEmail || byEmployee) && (!issued || reason.trim().length >= 5);
 
   const handleSend = async () => {
     setError(''); setSending(true);
@@ -85,7 +86,7 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
             <div className="p-2 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20"><FileSignature size={18} /></div>
             <div>
               <h2 className="text-lg font-semibold text-white">{title}</h2>
-              <p className="text-xs text-dark-400 mt-0.5">Filled from the employee record. The signatory signs, then the signed copy is emailed to the employee.</p>
+              <p className="text-xs text-dark-400 mt-0.5">{byEmployee ? 'Filled from the employee record. The employee reads and signs it; the signed copy is emailed to them and kept under My Documents.' : 'Filled from the employee record. The signatory signs, then the signed copy is emailed to the employee.'}</p>
             </div>
           </div>
           <button onClick={() => { if (!sending) onClose?.(); }} className="p-1 rounded-md text-dark-400 hover:text-white hover:bg-dark-800" aria-label="Close"><X size={18} /></button>
@@ -116,19 +117,29 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
                 )}
 
                 <div className="rounded-xl border border-dark-700 bg-dark-800/30 p-3 space-y-1.5">
-                  <div className="text-xs font-medium text-dark-300 mb-1">From the employee record</div>
+                  <div className="text-xs font-medium text-dark-300 mb-1">{type === 'increment' ? 'From the employee and salary records' : 'From the employee record'}</div>
                   <Row k="Name" val={`${v.title} ${v.name}`.trim()} />
                   <Row k="Employee ID" val={v.employeeId} />
                   <Row k="Designation" val={v.designation} />
-                  <Row k={type === 'internship' ? 'Internship started' : 'Date of joining'} val={v.start} />
-                  <Row k={type === 'internship' ? 'Internship ended' : 'Last working date'} val={v.end} />
+                  {byEmployee ? null : type === 'increment' ? (
+                    <>
+                      <Row k="Current annual CTC" val={v.currentCtc} />
+                      <Row k="Revised annual CTC" val={v.revisedCtc} />
+                      <Row k="Effective date" val={v.effective} />
+                    </>
+                  ) : (
+                    <>
+                      <Row k={type === 'internship' ? 'Internship started' : 'Date of joining'} val={v.start} />
+                      <Row k={type === 'internship' ? 'Internship ended' : 'Last working date'} val={v.end} />
+                    </>
+                  )}
                   <Row k="Letter date" val={v.dateOfIssue} />
                   <Row k="Reference" val="Assigned when sent" />
-                  <Row k="Signed copy goes to" val={v.sendTo} />
+                  <Row k={byEmployee ? 'Sent for signature to' : 'Signed copy goes to'} val={v.sendTo} />
                   <p className="text-[11px] text-dark-500 pt-1">Something wrong? Correct it on the employee record and reopen this — the letter cannot be edited here.</p>
                 </div>
 
-                <div>
+                {!byEmployee && <div>
                   <label className="text-xs font-medium text-dark-300 mb-1 block" htmlFor="exit-signatory">Signs for the company</label>
                   <select id="exit-signatory" value={signatoryEmail} onChange={(e) => setSignatoryEmail(e.target.value)} className="w-full px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white">
                     {(data.signatories || []).map((s) => <option key={s.email} value={s.email}>{s.name} — {s.designation}</option>)}
@@ -136,9 +147,9 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
                   <p className="text-[11px] text-dark-500 mt-1">
                     {data.sealWillPrint ? 'The company seal will be stamped with the signature.' : data.hasSeal ? 'No seal: the company seal is stamped only when a Director signs.' : 'No company seal is uploaded (Settings > Companies), so the letter will carry the signature only.'}
                   </p>
-                </div>
+                </div>}
 
-                <div>
+                {type !== 'increment' && !byEmployee && <div>
                   <div className="text-xs font-medium text-dark-300 mb-1">Performance line</div>
                   <div className="space-y-1.5">
                     {PERF.map((o) => (
@@ -148,7 +159,7 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
                       </label>
                     ))}
                   </div>
-                </div>
+                </div>}
 
                 {issued && (
                   <div>
@@ -169,7 +180,7 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
                 {data && problems.length ? 'The preview appears once the record is complete.' : 'Building the preview…'}
               </div>
             )}
-            <p className="text-[11px] text-dark-500 mt-1">The signature{data?.sealWillPrint ? ' and seal are' : ' is'} added when the signatory signs.</p>
+            <p className="text-[11px] text-dark-500 mt-1">{byEmployee ? 'The signature and date are added when the employee signs.' : `The signature${data?.sealWillPrint ? ' and seal are' : ' is'} added when the signatory signs.`}</p>
           </div>
         </div>
 

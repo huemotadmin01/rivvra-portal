@@ -1161,6 +1161,9 @@ export default function EmployeeDetail() {
                       !left && payroll && emp.status !== 'inactive' && { key: 'offer', label: 'Full-time Offer', rec: emp.conversionOffer, open: () => setShowFullTimeOffer(true) },
                       !left && emp.employmentType === 'confirmed' && { key: 'apt', label: 'Appointment Letter', rec: emp.appointmentLetter, open: () => setShowAppointmentLetter(true) },
                       !left && payroll && { key: 'nda', label: 'NDA', rec: emp.ndaAgreement, open: () => setShowNda(true) },
+                      // 2026-11-29: figures come from the saved salary revision; the screen says so if there is none
+                      !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'inc', label: 'Increment Letter', rec: emp.incrementLetter, open: () => setExitLetterType('increment') },
+                      !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'dep', label: 'Dual Employment Policy', rec: emp.dualEmploymentPolicy, open: () => setExitLetterType('dualpolicy') },
                       ...(() => {
                         if (!left) return [];
                         if (emp.employmentType === 'intern') return [{ key: 'int', label: 'Internship Certificate', rec: emp.internshipCertificate, open: () => setExitLetterType('internship') }];

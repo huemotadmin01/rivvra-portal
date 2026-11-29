@@ -18,7 +18,7 @@ function formatBytes(bytes) {
 
 // Display order for the document-type groups.
 const TYPE_ORDER = [
-  'offer_letter', 'appointment_letter', 'agreement', 'nda', 'confirmation_letter',
+  'offer_letter', 'appointment_letter', 'agreement', 'nda', 'policy', 'confirmation_letter',
   'appraisal_letter', 'increment_letter',
   'form16', 'experience_letter', 'relieving_letter', 'internship_certificate', 'fnf_statement', 'other',
 ];
