@@ -12,7 +12,8 @@
 // ============================================================================
 
 import { useState, useEffect, useCallback } from 'react';
-import { ShieldCheck, FileText, CheckCircle2, AlertTriangle, ChevronRight } from 'lucide-react';
+import { ShieldCheck, FileText, CheckCircle2, AlertTriangle, ChevronRight, ArrowLeft } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 import { useOrg } from '../../context/OrgContext';
 import { useToast } from '../../context/ToastContext';
 import { usePolicyAck } from '../../context/PolicyAckContext';
@@ -42,6 +43,8 @@ function formatBytes(bytes) {
 
 export default function MyPoliciesV2() {
   const { orgSlug } = useOrg();
+  // Opened on its own (launcher / alumni login) there is no side menu, so give a way back.
+  const inApp = /\/(timesheet|ess)\//.test(useLocation().pathname);
   const { showToast } = useToast();
   const { refresh: refreshPendingBadge } = usePolicyAck();
   const [loading, setLoading] = useState(true);
@@ -79,6 +82,11 @@ export default function MyPoliciesV2() {
 
   return (
     <div style={{ padding: 'clamp(12px, 2vw, 24px)', maxWidth: 880, margin: '0 auto' }}>
+      {!inApp && (
+        <Link to={`/org/${orgSlug}/home`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, font: "500 13px/1 'Inter', system-ui, sans-serif", color: 'var(--fg-3, #5c6675)', textDecoration: 'none', marginBottom: 14 }}>
+          <ArrowLeft size={14} /> Back to home
+        </Link>
+      )}
       <PageHeader title="Company Policies" sub="Policies that apply to you" style={{ marginBottom: 16 }} />
 
       {pendingCount > 0 && (

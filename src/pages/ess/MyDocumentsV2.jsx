@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { FolderDown, FileText, Download, Eye, Archive } from 'lucide-react';
+import { FolderDown, FileText, Download, Eye, Archive, ArrowLeft } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 import { useOrg } from '../../context/OrgContext';
 import { useToast } from '../../context/ToastContext';
 import employeeApi from '../../utils/employeeApi';
@@ -17,7 +18,7 @@ function formatBytes(bytes) {
 
 // Display order for the document-type groups.
 const TYPE_ORDER = [
-  'offer_letter', 'appointment_letter', 'confirmation_letter',
+  'offer_letter', 'appointment_letter', 'agreement', 'nda', 'confirmation_letter',
   'appraisal_letter', 'increment_letter',
   'form16', 'experience_letter', 'relieving_letter', 'internship_certificate', 'fnf_statement', 'other',
 ];
@@ -28,6 +29,8 @@ const TYPE_ORDER = [
    marker stays current. Only the presentation moved to ds. */
 export default function MyDocumentsV2() {
   const { orgSlug } = useOrg();
+  // Opened on its own (launcher / alumni login) there is no side menu, so give a way back.
+  const inApp = /\/(timesheet|ess)\//.test(useLocation().pathname);
   const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
   const [linked, setLinked] = useState(true);
@@ -88,6 +91,11 @@ export default function MyDocumentsV2() {
 
   return (
     <div style={{ padding: 'clamp(12px, 2vw, 24px)', maxWidth: 880, margin: '0 auto' }}>
+      {!inApp && (
+        <Link to={`/org/${orgSlug}/home`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, font: "500 13px/1 'Inter', system-ui, sans-serif", color: 'var(--fg-3, #5c6675)', textDecoration: 'none', marginBottom: 14 }}>
+          <ArrowLeft size={14} /> Back to home
+        </Link>
+      )}
       <PageHeader
         title="My Documents"
         sub="Documents your employer has shared with you"
