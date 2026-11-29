@@ -539,6 +539,36 @@ export default function SettingsCompaniesV2() {
     }
   };
 
+  // ─── Authorised signatories (2026-11-29) ───────────────────────────────────
+  // Who may sign FOR the company. First row = default. Saved on its own
+  // (not with the big form) so a half-typed row never rides along with Save.
+  const [sigList, setSigList] = useState([]);
+  const [savingSigs, setSavingSigs] = useState(false);
+  const sigSourceKey = `${selectedCompany?._id || ''}|${selectedCompany?.updatedAt || ''}`;
+  useEffect(() => {
+    const c = selectedCompany;
+    if (!c) { setSigList([]); return; }
+    const saved = Array.isArray(c.authorisedSignatories) ? c.authorisedSignatories : [];
+    if (saved.length) setSigList(saved.map((r) => ({ name: r.name || '', designation: r.designation || '', email: r.email || '' })));
+    else if (c.signatoryName || c.signatoryEmail) setSigList([{ name: c.signatoryName || '', designation: c.signatoryDesignation || '', email: c.signatoryEmail || '' }]);
+    else setSigList([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sigSourceKey]);
+  const setSigField = (i, k, v) => setSigList((prev) => prev.map((r, idx) => (idx === i ? { ...r, [k]: v } : r)));
+  const handleSaveSignatories = async () => {
+    if (!selectedCompany) return;
+    const rows = sigList.map((r) => ({ name: r.name.trim(), designation: r.designation.trim(), email: r.email.trim().toLowerCase() })).filter((r) => r.name || r.designation || r.email);
+    if (rows.some((r) => !r.name || !r.designation || !r.email)) { showToast('Each signatory needs a name, a title and an email', 'error'); return; }
+    try {
+      setSavingSigs(true);
+      const res = await api.request(`/api/org/${orgSlug}/companies/${selectedCompany._id}/signatories`, { method: 'PUT', body: JSON.stringify({ signatories: rows }) });
+      if (res.success) { showToast('Signatories saved'); fetchCompanies(); refreshCompanies(); }
+      else showToast(res.error || 'Failed to save signatories', 'error');
+    } catch (err) {
+      showToast(err.message || 'Failed to save signatories', 'error');
+    } finally { setSavingSigs(false); }
+  };
+
   // ─── Company seal ──────────────────────────────────────────────────────────
   // Stamped beside the authorised signatory's signature on signed letters.
   const sealCompanyId = selectedCompany?._id || null;
@@ -924,6 +954,31 @@ export default function SettingsCompaniesV2() {
                     style={{ display: 'none' }}
                     onChange={handleSignatureUpload}
                   />
+
+                  {/* Who may sign for the company */}
+                  <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line-1)' }}>
+                    <p style={{ font: "600 12px/1.3 'Inter', system-ui, sans-serif", color: 'var(--fg-1)', margin: '0 0 4px' }}>People who can sign for this company</p>
+                    <p style={{ font: "400 11px/1.5 'Inter', system-ui, sans-serif", color: 'var(--fg-3)', margin: '0 0 10px' }}>
+                      The "Director" step of offers, appointment letters and exit letters can only be sent to someone on this list, and the letter prints their name and title. The first person is the default.
+                    </p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {sigList.map((r, i) => (
+                        <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <Input type="text" value={r.name} placeholder="Full name" aria-label="Signatory name" onChange={(e) => setSigField(i, 'name', e.target.value)} style={{ flex: '1 1 160px' }} />
+                          <Input type="text" value={r.designation} placeholder="Title, e.g. Director" aria-label="Signatory title" onChange={(e) => setSigField(i, 'designation', e.target.value)} style={{ flex: '1 1 140px' }} />
+                          <Input type="email" value={r.email} placeholder="Email" aria-label="Signatory email" onChange={(e) => setSigField(i, 'email', e.target.value)} style={{ flex: '1 1 200px' }} />
+                          {i === 0 ? <Chip tone="brand">Default</Chip> : (
+                            <Button variant="secondary" size="sm" type="button" onClick={() => setSigList((prev) => [prev[i], ...prev.filter((_, idx) => idx !== i)])}>Make default</Button>
+                          )}
+                          <Button variant="secondary" size="sm" type="button" aria-label="Remove signatory" onClick={() => setSigList((prev) => prev.filter((_, idx) => idx !== i))} iconLeft={<X size={12} />} />
+                        </div>
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                      <Button variant="secondary" size="sm" type="button" disabled={sigList.length >= 10} onClick={() => setSigList((prev) => [...prev, { name: '', designation: '', email: '' }])} iconLeft={<Plus size={12} />}>Add person</Button>
+                      <Button variant="primary" size="sm" type="button" onClick={handleSaveSignatories} disabled={savingSigs} iconLeft={savingSigs ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}>Save signatories</Button>
+                    </div>
+                  </div>
                 </FormSection>
               )}
 
