@@ -5,10 +5,10 @@ import { useCompany } from '../../context/CompanyContext';
 import { useToast } from '../../context/ToastContext';
 import { usePlatform } from '../../context/PlatformContext';
 import { API_BASE_URL } from '../../utils/config';
-import api, { getActiveCompanyKey } from '../../utils/api';
+import api, { getActiveCompanyKey, authHeaders } from '../../utils/api';
 import {
   Building2, Plus, Loader2, Trash2, Save, Star,
-  ChevronLeft, ChevronRight, Camera, Image, PenTool, Upload, X,
+  ChevronLeft, ChevronRight, Camera, Image, PenTool, Upload, X, Stamp,
 } from 'lucide-react';
 import { Panel, Chip, Button, Input, Select, EmptyState, PageSpinner } from '../ds';
 
@@ -179,6 +179,10 @@ export default function SettingsCompaniesV2() {
   const [activeTab, setActiveTab] = useState('general');
   const fileInputRef = useRef(null);
   const signatureInputRef = useRef(null);
+  // Company seal (2026-11-29): admin-only image, fetched as a blob (no public URL)
+  const sealInputRef = useRef(null);
+  const [uploadingSeal, setUploadingSeal] = useState(false);
+  const [sealPreview, setSealPreview] = useState({ id: null, url: null });
 
   // ─── Data Fetching ─────────────────────────────────────────────────────────
 
@@ -535,6 +539,58 @@ export default function SettingsCompaniesV2() {
     }
   };
 
+  // ─── Company seal ──────────────────────────────────────────────────────────
+  // Stamped beside the authorised signatory's signature on signed letters.
+  const sealCompanyId = selectedCompany?._id || null;
+  const sealStamp = selectedCompany?.hasSeal ? (selectedCompany.sealUpdatedAt || '1') : '';
+  useEffect(() => {
+    let cancelled = false; let made = null;
+    if (!sealCompanyId || !sealStamp || !orgSlug) { setSealPreview({ id: sealCompanyId, url: null }); return undefined; }
+    (async () => {
+      try {
+        const r = await fetch(`${API_BASE_URL}/api/org/${orgSlug}/companies/${sealCompanyId}/seal`, { headers: authHeaders() });
+        if (!r.ok) throw new Error('seal');
+        made = URL.createObjectURL(await r.blob());
+        if (cancelled) { URL.revokeObjectURL(made); return; }
+        setSealPreview({ id: sealCompanyId, url: made });
+      } catch { if (!cancelled) setSealPreview({ id: sealCompanyId, url: null }); }
+    })();
+    return () => { cancelled = true; if (made) URL.revokeObjectURL(made); };
+  }, [sealCompanyId, sealStamp, orgSlug]);
+
+  const handleSealUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedCompany) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type)) { showToast('Seal must be a PNG or JPG image', 'error'); if (sealInputRef.current) sealInputRef.current.value = ''; return; }
+    if (file.size > 2 * 1024 * 1024) { showToast('Seal must be under 2 MB', 'error'); if (sealInputRef.current) sealInputRef.current.value = ''; return; }
+    try {
+      setUploadingSeal(true);
+      const formData = new FormData();
+      formData.append('seal', file);
+      const response = await fetch(`${API_BASE_URL}/api/org/${orgSlug}/companies/${selectedCompany._id}/seal`, { method: 'POST', body: formData, headers: authHeaders() });
+      const data = await response.json();
+      if (data.success) { showToast('Company seal uploaded'); fetchCompanies(); refreshCompanies(); }
+      else showToast(data.error || 'Failed to upload seal', 'error');
+    } catch (err) {
+      showToast(err.message || 'Upload failed', 'error');
+    } finally {
+      setUploadingSeal(false);
+      if (sealInputRef.current) sealInputRef.current.value = '';
+    }
+  };
+
+  const handleSealRemove = async () => {
+    if (!selectedCompany) return;
+    if (!window.confirm('Remove the company seal? New letters will be issued without a seal.')) return;
+    try {
+      const res = await api.request(`/api/org/${orgSlug}/companies/${selectedCompany._id}/seal`, { method: 'DELETE' });
+      if (res.success) { showToast('Company seal removed'); fetchCompanies(); refreshCompanies(); }
+      else showToast(res.error || 'Failed to remove seal', 'error');
+    } catch (err) {
+      showToast(err.message || 'Failed to remove seal', 'error');
+    }
+  };
+
   // ─── Loading ───────────────────────────────────────────────────────────────
 
   if (loading) return <PageSpinner label="Loading companies…" />;
@@ -735,9 +791,10 @@ export default function SettingsCompaniesV2() {
                     </FieldRow>
                   )}
 
-                  <FieldRow label="Company ID" htmlFor="co-regno">
+                  <FieldRow label={cc === 'IN' ? 'CIN' : 'Company ID'} htmlFor="co-regno">
                     <Input id="co-regno" type="text" value={form.registrationNumber}
-                      onChange={(e) => handleChange('registrationNumber', e.target.value)} placeholder="e.g. BC1546216" />
+                      onChange={(e) => handleChange('registrationNumber', cc === 'IN' ? e.target.value.toUpperCase() : e.target.value)}
+                      placeholder={cc === 'IN' ? 'e.g. U72900MP2020PTC012345' : 'e.g. BC1546216'} maxLength={cc === 'IN' ? 21 : 40} />
                   </FieldRow>
 
                   <FieldRow label="Currency" htmlFor="co-currency">
@@ -867,6 +924,46 @@ export default function SettingsCompaniesV2() {
                     style={{ display: 'none' }}
                     onChange={handleSignatureUpload}
                   />
+                </FormSection>
+              )}
+
+              {/* ─── COMPANY SEAL Section ─── */}
+              {isEdit && (
+                <FormSection
+                  title="Company Seal"
+                  icon={<Stamp size={12} />}
+                  hint="Stamped beside the authorised signatory's signature on signed letters (experience and relieving letters). Only workspace admins can see or change it."
+                >
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, flexWrap: 'wrap' }}>
+                    <div style={{
+                      position: 'relative', width: 120, height: 120, flexShrink: 0,
+                      borderRadius: 'var(--r-2)', border: '1px solid var(--line-2)', background: 'var(--surface-2)',
+                      display: 'grid', placeItems: 'center', overflow: 'hidden',
+                    }}>
+                      {uploadingSeal ? (
+                        <Loader2 size={18} className="animate-spin" style={{ color: 'var(--fg-4)' }} />
+                      ) : company.hasSeal && sealPreview.id === company._id && sealPreview.url ? (
+                        <img src={sealPreview.url} alt="Company seal" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', padding: 8 }} />
+                      ) : (
+                        <span style={{ textAlign: 'center' }}>
+                          <Stamp size={22} style={{ color: 'var(--fg-4)', display: 'block', margin: '0 auto' }} />
+                          <span style={{ display: 'block', font: "400 10px/1 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', marginTop: 4 }}>{company.hasSeal ? 'Loading…' : 'No seal'}</span>
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+                      <Button variant="secondary" size="sm" type="button" onClick={() => sealInputRef.current?.click()} disabled={uploadingSeal} iconLeft={<Upload size={12} />}>
+                        {company.hasSeal ? 'Replace' : 'Upload'} seal
+                      </Button>
+                      {company.hasSeal && (
+                        <Button variant="secondary" size="sm" type="button" onClick={handleSealRemove} disabled={uploadingSeal} iconLeft={<X size={12} />}>
+                          Remove
+                        </Button>
+                      )}
+                      <p style={{ font: "400 10px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', margin: 0 }}>PNG with a transparent background works best. PNG/JPG, &lt; 2 MB.</p>
+                    </div>
+                  </div>
+                  <input ref={sealInputRef} type="file" accept="image/png,image/jpeg" style={{ display: 'none' }} onChange={handleSealUpload} />
                 </FormSection>
               )}
 
