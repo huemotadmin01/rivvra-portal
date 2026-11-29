@@ -13,7 +13,17 @@ import signApi from '../../utils/signApi';
 const TYPE = { confirmed: 'Full-time', intern: 'Intern', internal_consultant: 'Internal consultant' };
 const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 
-export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
+// 2026-11-29: the same send-and-track screen also serves the Dual Employment
+// Policy (kind="dualpolicy"): full-time staff only, no "issued by" boxes, no
+// address column — the policy prints neither.
+const KINDS = {
+  nda: { call: 'bulkNda', title: 'Employee NDA — send & track', short: 'NDA', sub: 'Employee Confidentiality, IP & Client Protection Agreement. One letter per ticked employee, each with its own reference number; only the employee signs. Pending rows can be reminded from here.', checking: 'Checking every payroll employee…' },
+  dualpolicy: { call: 'bulkDualPolicy', title: 'Dual Employment Policy — send & track', short: 'policy', sub: 'Policy on dual employment, freelancing and side business (version 2). One copy per ticked full-time employee, each with its own reference number; only the employee signs. Pending rows can be reminded from here.', checking: 'Checking every full-time employee…' },
+};
+
+export default function BulkNdaModal({ show, onClose, orgSlug, onSent, kind = 'nda' }) {
+  const K = KINDS[kind] || KINDS.nda;
+  const isNda = kind === 'nda';
   const [loading, setLoading] = useState(false);
   const [plan, setPlan] = useState(null);
   const [checked, setChecked] = useState({});
@@ -29,7 +39,7 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const r = await employeeApi.bulkNda(orgSlug, { dryRun: true });
+      const r = await employeeApi[K.call](orgSlug, { dryRun: true });
       if (!r?.success) throw new Error(r?.error || 'Could not build the plan');
       setPlan(r);
       setSignatoryName((v) => v || r.signatory?.name || '');
@@ -40,7 +50,7 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
       setChecked({});
     } catch (e) { setError(e?.message || 'Failed to load'); }
     finally { setLoading(false); }
-  }, [orgSlug]);
+  }, [orgSlug, K.call]);
 
   useEffect(() => { if (show) { setLastResult(null); setReminded({}); load(); } }, [show, load]);
 
@@ -59,10 +69,10 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
   const handleSend = async () => {
     setError(''); setSending(true);
     try {
-      const r = await employeeApi.bulkNda(orgSlug, { dryRun: false, employeeIds: selected.map((x) => x.employeeId), signatoryName: signatoryName.trim(), signatoryDesignation: signatoryDesignation.trim() });
+      const r = await employeeApi[K.call](orgSlug, { dryRun: false, employeeIds: selected.map((x) => x.employeeId), signatoryName: signatoryName.trim(), signatoryDesignation: signatoryDesignation.trim() });
       if (!r?.success) throw new Error(r?.error || 'Send failed');
       setLastResult(r);
-      onSent?.(`NDA sent to ${r.sent} employee${r.sent === 1 ? '' : 's'}${r.failed ? `, ${r.failed} failed` : ''}`);
+      onSent?.(`${isNda ? 'NDA' : 'Policy'} sent to ${r.sent} employee${r.sent === 1 ? '' : 's'}${r.failed ? `, ${r.failed} failed` : ''}`);
       await load();
     } catch (e) { setError(e?.message || 'Failed to send'); }
     finally { setSending(false); }
@@ -110,15 +120,15 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20"><FileSignature size={18} /></div>
             <div>
-              <h2 className="text-lg font-semibold text-white">Employee NDA — send &amp; track</h2>
-              <p className="text-xs text-dark-400 mt-0.5">Employee Confidentiality, IP &amp; Client Protection Agreement. One letter per ticked employee, each with its own reference number; only the employee signs. Pending rows can be reminded from here.</p>
+              <h2 className="text-lg font-semibold text-white">{K.title}</h2>
+              <p className="text-xs text-dark-400 mt-0.5">{K.sub}</p>
             </div>
           </div>
           <button onClick={() => { if (!sending) onClose?.(); }} className="p-1 rounded-md text-dark-400 hover:text-white hover:bg-dark-800"><X size={18} /></button>
         </div>
 
         <div className="p-5 space-y-4">
-          {loading && !plan && <div className="flex items-center gap-2 text-sm text-dark-400"><Loader2 size={14} className="animate-spin" /> Checking every payroll employee…</div>}
+          {loading && !plan && <div className="flex items-center gap-2 text-sm text-dark-400"><Loader2 size={14} className="animate-spin" /> {K.checking}</div>}
           {error && <div className="flex items-start gap-2 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><div>{error}</div></div>}
           {lastResult && (
             <div className="flex items-start gap-2 text-sm text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3"><CheckCircle2 size={16} className="mt-0.5 shrink-0" /><div>Sent {lastResult.sent}, failed {lastResult.failed}, skipped {lastResult.skipped}. Each employee has been emailed a signing link.{lastResult.results?.some((x) => x.error) ? ` Failed: ${lastResult.results.filter((x) => x.error).map((x) => `${x.name} (${x.error})`).join(', ')}` : ''}</div></div>
@@ -134,7 +144,7 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
                 <Stat k="Template" v={plan.template?.name} small />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {isNda && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-xs font-medium text-dark-300 mb-1 block">Issued by (printed, no signature)</label>
                   <input value={signatoryName} onChange={(e) => setSignatoryName(e.target.value)} placeholder="Name" className="w-full px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white" />
@@ -144,9 +154,9 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
                   <input value={signatoryDesignation} onChange={(e) => setSignatoryDesignation(e.target.value)} placeholder="Director" className="w-full px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white" />
                   {!signatoryDesignation.trim() && <div className="text-[11px] text-amber-300 mt-1">Empty — the letter prints a blank designation line. Set it in Company settings to make it the default.</div>}
                 </div>
-              </div>
+              </div>}
 
-              {noAddress > 0 && (
+              {isNda && noAddress > 0 && (
                 <div className="flex items-start gap-2 text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-3"><AlertTriangle size={14} className="mt-0.5 shrink-0" /><div>{noAddress} ticked employee{noAddress === 1 ? ' has' : 's have'} no address on record — their letter prints a blank address line. Untick them and add the address on the employee page first, or send as is.</div></div>
               )}
 
@@ -164,7 +174,7 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
                   <thead>
                     <tr className="text-left text-xs text-dark-400 bg-dark-950/60">
                       <th className="py-2 px-2 w-8"><input type="checkbox" aria-label="Select all eligible" checked={selected.length > 0 && selected.length === plan.rows.filter((r) => !r.skipReason).length} onChange={(e) => { const n = {}; for (const r of plan.rows) n[r.employeeId] = e.target.checked && !r.skipReason; setChecked(n); }} /></th>
-                      <th className="py-2 px-2">Employee</th><th className="py-2 px-2">Type</th><th className="py-2 px-2">Designation</th><th className="py-2 px-2">Email</th><th className="py-2 px-2">Address</th><th className="py-2 px-2">NDA status</th>
+                      <th className="py-2 px-2">Employee</th><th className="py-2 px-2">Type</th><th className="py-2 px-2">Designation</th><th className="py-2 px-2">Email</th>{isNda && <th className="py-2 px-2">Address</th>}<th className="py-2 px-2">{isNda ? 'NDA status' : 'Policy status'}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -175,7 +185,7 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
                         <td className="py-1.5 px-2 text-dark-300 whitespace-nowrap">{TYPE[r.employmentType] || r.employmentType}</td>
                         <td className={`py-1.5 px-2 ${r.hasDesignation ? 'text-dark-300' : 'text-amber-300'}`}>{r.designation || 'missing'}</td>
                         <td className="py-1.5 px-2 text-dark-300 text-xs">{r.email || <span className="text-red-300">missing</span>}</td>
-                        <td className={`py-1.5 px-2 text-xs ${r.hasAddress ? 'text-dark-300' : 'text-amber-300'}`}>{r.hasAddress ? 'on record' : 'missing'}</td>
+                        {isNda && <td className={`py-1.5 px-2 text-xs ${r.hasAddress ? 'text-dark-300' : 'text-amber-300'}`}>{r.hasAddress ? 'on record' : 'missing'}</td>}
                         <td className="py-1.5 px-2 text-xs">{statusCell(r)}</td>
                       </tr>
                     ))}
@@ -189,8 +199,8 @@ export default function BulkNdaModal({ show, onClose, orgSlug, onSent }) {
 
         <div className="flex items-center justify-end gap-2 p-4 border-t border-dark-800 sticky bottom-0 bg-dark-900/95 backdrop-blur">
           <button type="button" onClick={() => { if (!sending) onClose?.(); }} className="px-3 py-1.5 text-sm rounded-md text-dark-300 hover:text-white hover:bg-dark-800">Close</button>
-          <button type="button" disabled={loading || sending || selected.length === 0 || !signatoryName.trim()} onClick={handleSend} className="px-3 py-1.5 text-sm rounded-md bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2">
-            {sending ? <Loader2 size={14} className="animate-spin" /> : <FileSignature size={14} />} Send NDA to {selected.length} employee{selected.length === 1 ? '' : 's'}
+          <button type="button" disabled={loading || sending || selected.length === 0 || (isNda && !signatoryName.trim())} onClick={handleSend} className="px-3 py-1.5 text-sm rounded-md bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2">
+            {sending ? <Loader2 size={14} className="animate-spin" /> : <FileSignature size={14} />} Send {K.short} to {selected.length} employee{selected.length === 1 ? '' : 's'}
           </button>
         </div>
       </div>

@@ -19,6 +19,10 @@ const employeeApi = {
   bulkNda(orgSlug, body) {
     return api.request(`/api/org/${orgSlug}/employee/employees/letters/nda/bulk`, { method: 'POST', body: JSON.stringify(body || { dryRun: true }) });
   },
+  // 2026-11-29: batch send + tracker for the Dual Employment Policy (full-time staff; the employee signs)
+  bulkDualPolicy(orgSlug, body) {
+    return api.request(`/api/org/${orgSlug}/employee/employees/letters/dual-policy/bulk`, { method: 'POST', body: JSON.stringify(body || { dryRun: true }) });
+  },
   // 2026-11-13: full-time offer for an existing employee (intern/consultant → full-time)
   getConversionOfferSetup(orgSlug, employeeId) {
     return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/conversion-offer/setup`);

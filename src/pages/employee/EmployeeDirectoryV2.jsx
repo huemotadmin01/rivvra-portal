@@ -135,6 +135,7 @@ export default function EmployeeDirectoryV2() {
   const orgSlug = currentOrg?.slug;
   const [showImport, setShowImport] = useState(false);
   const [showBulkNda, setShowBulkNda] = useState(false);
+  const [showBulkPolicy, setShowBulkPolicy] = useState(false); // 2026-11-29 Dual Employment Policy
   const [flash, setFlash] = useState('');
 
   // Count active filters
@@ -285,6 +286,9 @@ export default function EmployeeDirectoryV2() {
             <Button variant="secondary" size="sm" onClick={() => setShowBulkNda(true)} iconLeft={<FileSignature size={15} />}>
               Send NDA
             </Button>
+            <Button variant="secondary" size="sm" onClick={() => setShowBulkPolicy(true)} iconLeft={<FileSignature size={15} />}>
+              Send Policy
+            </Button>
             <Button variant="secondary" size="sm" onClick={() => setShowImport(true)} iconLeft={<Upload size={15} />}>
               Import
             </Button>
@@ -297,6 +301,9 @@ export default function EmployeeDirectoryV2() {
 
       {isAdmin && (
         <BulkNdaModal show={showBulkNda} onClose={() => setShowBulkNda(false)} orgSlug={orgSlug} onSent={(m) => { setFlash(m); setTimeout(() => setFlash(''), 6000); }} />
+      )}
+      {isAdmin && (
+        <BulkNdaModal kind="dualpolicy" show={showBulkPolicy} onClose={() => setShowBulkPolicy(false)} orgSlug={orgSlug} onSent={(m) => { setFlash(m); setTimeout(() => setFlash(''), 6000); }} />
       )}
       {flash && <div className="mb-3 text-sm text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-3 py-2">{flash}</div>}
       {isAdmin && (
