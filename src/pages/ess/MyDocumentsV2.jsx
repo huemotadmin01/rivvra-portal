@@ -19,7 +19,7 @@ function formatBytes(bytes) {
 const TYPE_ORDER = [
   'offer_letter', 'appointment_letter', 'confirmation_letter',
   'appraisal_letter', 'increment_letter',
-  'form16', 'experience_letter', 'relieving_letter', 'fnf_statement', 'other',
+  'form16', 'experience_letter', 'relieving_letter', 'internship_certificate', 'fnf_statement', 'other',
 ];
 
 /* v2 ESS My Documents (phase 6a). Same data flow as MyDocuments.jsx —
@@ -80,7 +80,9 @@ export default function MyDocumentsV2() {
     }
   }, [orgSlug, showToast, load]);
 
-  const grouped = TYPE_ORDER
+  // A type this screen does not know yet still shows (after the known ones)
+  // instead of silently disappearing.
+  const grouped = [...TYPE_ORDER, ...new Set(documents.map((d) => d.docType).filter((t) => !TYPE_ORDER.includes(t)))]
     .map((t) => ({ type: t, items: documents.filter((d) => d.docType === t) }))
     .filter((g) => g.items.length > 0);
 
