@@ -57,6 +57,7 @@ import InviteEmployeeModal from '../../components/employee/InviteEmployeeModal';
 import LaunchPlanModal from '../../components/employee/LaunchPlanModal';
 import AppointmentLetterModal from '../../components/employee/AppointmentLetterModal';
 import FullTimeOfferModal from '../../components/employee/FullTimeOfferModal';
+import ExitLetterModal from '../../components/employee/ExitLetterModal';
 import PlanProgress from '../../components/employee/PlanProgress';
 import ActivityPanelV2 from '../../components/shared/v2/ActivityPanelV2';
 import SignRequestWidgetV2 from '../../components/shared/v2/SignRequestWidgetV2';
@@ -220,6 +221,7 @@ export default function EmployeeDetail() {
   const [showNda, setShowNda] = useState(false); // 2026-10-12 employee NDA
   const [showFullTimeOffer, setShowFullTimeOffer] = useState(false); // 2026-11-13 intern/consultant → full-time
   const [showLettersMenu, setShowLettersMenu] = useState(false); // 2026-11-13 Letters menu
+  const [exitLetterType, setExitLetterType] = useState(null); // 2026-11-29 experience | relieving | internship
   useEffect(() => {
     if (!showLettersMenu) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') setShowLettersMenu(false); };
@@ -1155,6 +1157,17 @@ export default function EmployeeDetail() {
                       payroll && emp.status !== 'inactive' && { key: 'offer', label: 'Full-time Offer', rec: emp.conversionOffer, open: () => setShowFullTimeOffer(true) },
                       emp.employmentType === 'confirmed' && { key: 'apt', label: 'Appointment Letter', rec: emp.appointmentLetter, open: () => setShowAppointmentLetter(true) },
                       payroll && { key: 'nda', label: 'NDA', rec: emp.ndaAgreement, open: () => setShowNda(true) },
+                      // 2026-11-29: exit letters — only once the last working date has passed
+                      ...(() => {
+                        const left = emp.lastWorkingDate && String(emp.lastWorkingDate).slice(0, 10) < new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+                        if (!left) return [];
+                        if (emp.employmentType === 'intern') return [{ key: 'int', label: 'Internship Certificate', rec: emp.internshipCertificate, open: () => setExitLetterType('internship') }];
+                        if (['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType)) return [
+                          { key: 'exp', label: 'Experience Letter', rec: emp.experienceLetter, open: () => setExitLetterType('experience') },
+                          { key: 'rel', label: 'Relieving Letter', rec: emp.relievingLetter, open: () => setExitLetterType('relieving') },
+                        ];
+                        return [];
+                      })(),
                     ].filter(Boolean);
                     if (!items.length) return null;
                     return (
@@ -2643,6 +2656,14 @@ export default function EmployeeDetail() {
         orgSlug={currentOrg?.slug}
         employee={emp}
         onSent={(msg) => { setShowNda(false); if (msg) showToast(msg, 'success'); if (currentOrg?.slug && employee?._id) employeeApi.get(currentOrg.slug, employee._id).then((r) => { if (r?.success && r.employee) setEmployee(r.employee); }).catch(() => {}); }}
+      />
+      <ExitLetterModal
+        show={!!exitLetterType}
+        type={exitLetterType || 'experience'}
+        onClose={() => setExitLetterType(null)}
+        orgSlug={currentOrg?.slug}
+        employee={emp}
+        onSent={(msg) => { setExitLetterType(null); if (msg) showToast(msg, 'success'); if (currentOrg?.slug && employee?._id) employeeApi.get(currentOrg.slug, employee._id).then((r) => { if (r?.success && r.employee) setEmployee(r.employee); }).catch(() => {}); }}
       />
       <FullTimeOfferModal
         show={showFullTimeOffer}

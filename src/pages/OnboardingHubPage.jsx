@@ -57,6 +57,12 @@ export function buildOnboardingGroups({ data, apps, orgPath }) {
           to: orgPath('/settings/companies'), cta: 'Complete',
         },
         {
+          label: 'Choose who signs for your company',
+          desc: 'Name, title and email of the people who sign offers and letters, plus the company seal — letters print the signer from this list',
+          done: !!cfg.signatoryDecided,
+          to: orgPath('/settings/companies'), cta: 'Set up',
+        },
+        {
           label: 'Invite your team',
           desc: 'Teammates get their own login, and you control app access per person',
           done: (c.members || 0) > 1,

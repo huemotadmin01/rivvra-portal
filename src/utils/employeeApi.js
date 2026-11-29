@@ -27,6 +27,14 @@ const employeeApi = {
     return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/conversion-offer/prefill`, { method: 'POST', body: JSON.stringify(body || {}) });
   },
   // kind: 'appointment' | 'nda'
+  // 2026-11-29: experience / relieving / internship letters, built from the record
+  getExitLetterPreview(orgSlug, employeeId, type, params = {}) {
+    const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString();
+    return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/exit-letter/${type}/preview${qs ? `?${qs}` : ''}`);
+  },
+  sendExitLetter(orgSlug, employeeId, type, body) {
+    return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/exit-letter/${type}/send`, { method: 'POST', body: JSON.stringify(body || {}) });
+  },
   getLetterPrefill(orgSlug, employeeId, kind, params = {}) {
     const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')).toString();
     return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/letters/${kind}/prefill${qs ? `?${qs}` : ''}`);
