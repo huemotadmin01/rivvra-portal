@@ -222,6 +222,19 @@ export default function MyAttendancePageV2() {
       if (!window.confirm(`You have ${unfilledDays} unfilled day${unfilledDays > 1 ? 's' : ''}. Submit anyway?`)) return;
     }
 
+    // Days are pre-filled as Present and a click CHANGES a day (Present →
+    // Half Day → Absent). 2026-11-30: an employee clicked five Present days
+    // once each to "mark" them and submitted five half days without noticing.
+    // Say the counts back before a sheet with half days or absences goes in.
+    const halfCount = entries.filter(e => e.status === 'working' && (parseFloat(e.hours) || 0) > 0 && (parseFloat(e.hours) || 0) < 8).length;
+    const absentCount = entries.filter(e => e.status === 'absent').length;
+    if (halfCount > 0 || absentCount > 0) {
+      const parts = [];
+      if (halfCount > 0) parts.push(`${halfCount} half day${halfCount > 1 ? 's' : ''}`);
+      if (absentCount > 0) parts.push(`${absentCount} absent day${absentCount > 1 ? 's' : ''}`);
+      if (!window.confirm(`You are submitting ${parts.join(' and ')} this month. Is that right?\n\nPress Cancel to go back and correct your attendance.`)) return;
+    }
+
     if (dirty) {
       setSaving(true);
       try {
@@ -463,6 +476,14 @@ export default function MyAttendancePageV2() {
         {periodLocked && (
           <Callout tone="warn" icon={<AlertCircle size={18} />}>
             Payroll for {monthNames[month - 1]} {year} is locked. Attendance cannot be modified.
+          </Callout>
+        )}
+
+        {/* ── How marking works (only while the sheet can be edited) ── */}
+        {canEdit && (
+          <Callout icon={<AlertCircle size={18} />}>
+            Working days up to today are <strong>already marked Present</strong>. Click a day only to change it:
+            {' '}one click makes it a <strong>Half Day</strong>, a second click <strong>Absent</strong>, a third click Present again.
           </Callout>
         )}
 
