@@ -36,6 +36,24 @@ function parseLocalDate(s) {
   return new Date(y, m - 1, d);
 }
 
+/**
+ * The picked date spelled out — "Tuesday, 10 Nov 2026". A date box shows
+ * day/month in the order of the BROWSER's language, so "10/11/2026" is
+ * 10 November on one computer and 11 October on another (2026-11-30: an
+ * employee picked a Sunday in October believing it was 10 November).
+ * Display only — nothing here feeds the day count or what is submitted.
+ */
+function DateInWords({ value }) {
+  const d = parseLocalDate(value);
+  if (!d) return null;
+  const text = d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
+  return (
+    <p style={{ font: "500 12px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-3)', margin: '1px 0 0' }}>
+      {text}
+    </p>
+  );
+}
+
 export default function LeaveApplyV2() {
   const { timesheetUser, loading: profileLoading } = useTimesheetContext();
   const { showToast } = useToast();
@@ -362,6 +380,7 @@ export default function LeaveApplyV2() {
                       if (!toDate || e.target.value > toDate) setToDate(e.target.value);
                     }}
                   />
+                  <DateInWords value={fromDate} />
                 </Field>
                 <Field label="To Date" htmlFor="la-to">
                   <Input
@@ -372,6 +391,7 @@ export default function LeaveApplyV2() {
                     max={lwdMax}
                     onChange={(e) => setToDate(e.target.value)}
                   />
+                  <DateInWords value={toDate} />
                 </Field>
               </div>
 
