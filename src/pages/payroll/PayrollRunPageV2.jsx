@@ -1314,9 +1314,20 @@ export default function PayrollRunPageV2() {
                               {/* Final settlement (LWD proration) banner */}
                               {item.lwdProration?.isExitMonth && (
                                 <Callout tone="warn" icon={<CalendarX size={14} />} title="Final Settlement Month">
-                                  Paid for {item.lwdProration.calendarDaysWorked} of {item.lwdProration.calendarDaysInMonth} days
+                                  Paid for {item.lwdProration.paidDays ?? item.lwdProration.calendarDaysWorked} of {item.lwdProration.calendarDaysInMonth} days
                                   {' '}(LWD: {formatDateUTC(item.lwdProration.lastWorkingDate, { day: 'numeric', month: 'short', year: 'numeric' })}).
-                                  Calendar-day prorated on all salary components.
+                                  {/* 2026-11-30: unpaid leave and unexplained absence inside the served days now come off. */}
+                                  {item.lwdProration.unpaidDays > 0 && (
+                                    <>
+                                      {' '}{item.lwdProration.calendarDaysWorked} calendar days up to the last working date, less{' '}
+                                      <strong>{item.lwdProration.unpaidDays} unpaid day{item.lwdProration.unpaidDays === 1 ? '' : 's'}</strong>
+                                      {' '}({[
+                                        item.lwdProration.unpaidLeaveDays > 0 ? `${item.lwdProration.unpaidLeaveDays} loss-of-pay leave` : null,
+                                        item.lwdProration.absenceDays > 0 ? `${item.lwdProration.absenceDays} absent / half day without leave` : null,
+                                      ].filter(Boolean).join(', ')}).
+                                    </>
+                                  )}
+                                  {' '}Calendar-day prorated on all salary components.
                                 </Callout>
                               )}
 
