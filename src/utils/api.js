@@ -548,11 +548,12 @@ class ApiClient {
     });
   }
 
-  async getListLeads(listName, { page = 1, limit = 10, search, profileType, outreachStatus, _requestKey } = {}) {
+  async getListLeads(listName, { page = 1, limit = 10, search, profileType, outreachStatus, deal, _requestKey } = {}) {
     const params = new URLSearchParams({ page, limit });
     if (search) params.set('search', search);
     if (profileType && profileType !== 'all') params.set('profileType', profileType);
     if (outreachStatus && outreachStatus !== 'all') params.set('outreachStatus', outreachStatus);
+    if (deal && deal !== 'all') params.set('deal', deal);
     return this.request(`/api/lists/${encodeURIComponent(listName)}/leads?${params.toString()}`, _requestKey ? { _requestKey } : {});
   }
 
@@ -1244,11 +1245,12 @@ class ApiClient {
     return this.request('/api/lists/team');
   }
 
-  async getTeamListLeads(listName, { page = 1, limit = 10, search, profileType, outreachStatus, owner } = {}) {
+  async getTeamListLeads(listName, { page = 1, limit = 10, search, profileType, outreachStatus, owner, deal } = {}) {
     const params = new URLSearchParams({ page, limit });
     if (search) params.set('search', search);
     if (profileType && profileType !== 'all') params.set('profileType', profileType);
     if (outreachStatus && outreachStatus !== 'all') params.set('outreachStatus', outreachStatus);
+    if (deal && deal !== 'all') params.set('deal', deal);
     if (owner && owner !== 'all') params.set('owner', owner);
     return this.request(`/api/lists/team/${encodeURIComponent(listName)}/leads?${params.toString()}`);
   }

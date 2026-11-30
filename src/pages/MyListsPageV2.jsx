@@ -51,6 +51,10 @@ export default function MyListsPageV2() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [profileTypeFilter, setProfileTypeFilter] = useState('all');
   const [outreachStatusFilter, setOutreachStatusFilter] = useState('all');
+  // 2026-11-30: Converted list only — where each contact's CRM deal stands.
+  const [dealFilter, setDealFilter] = useState('all');
+  const [dealCounts, setDealCounts] = useState(null);
+  const dealRef = useRef('all');
 
   const [selectedLeads, setSelectedLeads] = useState([]);
   const [selectedLead, setSelectedLead] = useState(null);
@@ -84,6 +88,10 @@ export default function MyListsPageV2() {
     return () => clearTimeout(t);
   }, [searchQuery]);
 
+  const showDeal = String(selectedList || '').toLowerCase() === 'converted';
+  const activeDeal = showDeal ? dealFilter : 'all';
+  dealRef.current = activeDeal;
+
   const loadLeads = useCallback(async (listName, pageNum = 1, search = '', filters = {}) => {
     if (!listName) return;
     let aborted = false;
@@ -96,12 +104,14 @@ export default function MyListsPageV2() {
         search: search || undefined,
         profileType: filters.profileType,
         outreachStatus: filters.outreachStatus,
+        deal: dealRef.current,
         _requestKey: 'leads:list-detail', // newer page/filter aborts the older request
       });
       if (res.success) {
         setLeads(res.leads || []);
         setTotalPages(res.totalPages || 1);
         setTotalLeads(res.total || 0);
+        setDealCounts(res.dealCounts || null);
       }
     } catch (err) {
       if (err?.name === 'AbortError') { aborted = true; return; } // superseded — the newer request owns the state
@@ -149,7 +159,7 @@ export default function MyListsPageV2() {
       profileType: profileTypeFilter,
       outreachStatus: outreachStatusFilter,
     });
-  }, [selectedList, page, debouncedSearch, profileTypeFilter, outreachStatusFilter, loadLeads]);
+  }, [selectedList, page, debouncedSearch, profileTypeFilter, outreachStatusFilter, activeDeal, loadLeads]);
 
   // Extension sync — event-driven (legacy also polled every 2s; dropped).
   useEffect(() => {
@@ -299,7 +309,7 @@ export default function MyListsPageV2() {
     exportLeadsToCSV(rows, `rivvra-${(selectedList || 'list').toLowerCase().replace(/\s+/g, '-')}`);
   };
 
-  const filtered = debouncedSearch || profileTypeFilter !== 'all' || outreachStatusFilter !== 'all';
+  const filtered = debouncedSearch || profileTypeFilter !== 'all' || outreachStatusFilter !== 'all' || activeDeal !== 'all';
 
   return (
     <div style={{ marginRight: selectedLead ? 420 : 0, transition: 'margin-right var(--d-3) var(--e-out)' }}>
@@ -370,6 +380,7 @@ export default function MyListsPageV2() {
                 onProfileTypeChange={(v) => { setProfileTypeFilter(v); setPage(1); }}
                 outreachStatusFilter={outreachStatusFilter}
                 onStatusChange={(v) => { setOutreachStatusFilter(v); setPage(1); }}
+                {...(showDeal ? { dealFilter, onDealChange: (v) => { setDealFilter(v); setPage(1); }, dealCounts } : {})}
                 resultCount={totalLeads}
                 noun="contact"
               />
@@ -387,6 +398,7 @@ export default function MyListsPageV2() {
                 loading={loading || leadsLoading}
                 selectedLeads={selectedLeads}
                 onSelectionChange={setSelectedLeads}
+                showDealCol={showDeal}
                 onOpenLead={openLead}
                 manageProps={manageProps}
                 empty={(

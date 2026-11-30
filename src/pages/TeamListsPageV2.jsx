@@ -60,6 +60,10 @@ export default function TeamListsPageV2() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [profileTypeFilter, setProfileTypeFilter] = useState('all');
   const [outreachStatusFilter, setOutreachStatusFilter] = useState('all');
+  // 2026-11-30: Converted list only — where each contact's CRM deal stands.
+  const [dealFilter, setDealFilter] = useState('all');
+  const [dealCounts, setDealCounts] = useState(null);
+  const dealRef = useRef('all');
   const [ownerFilter, setOwnerFilter] = useState('all');
 
   const [selectedLeads, setSelectedLeads] = useState([]);
@@ -130,6 +134,10 @@ export default function TeamListsPageV2() {
     }
   }, []);
 
+  const showDeal = String(selectedList || '').toLowerCase() === 'converted';
+  const activeDeal = showDeal ? dealFilter : 'all';
+  dealRef.current = activeDeal;
+
   const loadLeads = useCallback(async (listName, pageNum = 1, search = '', filters = {}) => {
     if (!listName) return;
     try {
@@ -141,12 +149,14 @@ export default function TeamListsPageV2() {
         search: search || undefined,
         profileType: filters.profileType,
         outreachStatus: filters.outreachStatus,
+        deal: dealRef.current,
         owner: filters.owner !== 'all' ? filters.owner : undefined,
       });
       if (res.success) {
         setLeads(res.leads || []);
         setTotalPages(res.totalPages || 1);
         setTotalLeads(res.total || 0);
+        setDealCounts(res.dealCounts || null);
       }
     } catch (err) {
       console.error('Failed to load team list leads:', err);
@@ -169,7 +179,7 @@ export default function TeamListsPageV2() {
       outreachStatus: outreachStatusFilter,
       owner: ownerFilter,
     });
-  }, [selectedList, loading, page, debouncedSearch, profileTypeFilter, outreachStatusFilter, ownerFilter, loadLeads]);
+  }, [selectedList, loading, page, debouncedSearch, profileTypeFilter, outreachStatusFilter, ownerFilter, activeDeal, loadLeads]);
 
   const selectList = (list) => {
     setSelectedList(list.name);
@@ -276,7 +286,7 @@ export default function TeamListsPageV2() {
     exportLeadsToCSV(rows, `rivvra-team-${(selectedList || 'list').toLowerCase().replace(/\s+/g, '-')}`, { includeOwner: true });
   };
 
-  const filtered = debouncedSearch || profileTypeFilter !== 'all' || outreachStatusFilter !== 'all' || ownerFilter !== 'all';
+  const filtered = debouncedSearch || profileTypeFilter !== 'all' || outreachStatusFilter !== 'all' || ownerFilter !== 'all' || activeDeal !== 'all';
 
   return (
     <div style={{ marginRight: selectedLead ? 420 : 0, transition: 'margin-right var(--d-3) var(--e-out)' }}>
@@ -341,6 +351,7 @@ export default function TeamListsPageV2() {
                 ownerFilter={ownerFilter}
                 onOwnerChange={(v) => { setOwnerFilter(v); setPage(1); }}
                 ownerOptions={teamMembers.map((m) => ({ value: m._id, label: m.name || m.email || m._id }))}
+                {...(showDeal ? { dealFilter, onDealChange: (v) => { setDealFilter(v); setPage(1); }, dealCounts } : {})}
                 resultCount={totalLeads}
                 noun="contact"
               />
@@ -358,6 +369,7 @@ export default function TeamListsPageV2() {
                 loading={loading || leadsLoading}
                 selectedLeads={selectedLeads}
                 onSelectionChange={setSelectedLeads}
+                showDealCol={showDeal}
                 showOwnerCol
                 onOpenLead={openLead}
                 manageProps={manageProps}

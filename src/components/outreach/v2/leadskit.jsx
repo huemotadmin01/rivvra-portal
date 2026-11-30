@@ -78,6 +78,29 @@ export function OutreachStatusChip({ status }) {
   return <Chip tone={s.tone} dot>{s.label}</Chip>;
 }
 
+// 2026-11-30: where a Converted contact's CRM deal stands now. The Converted
+// list holds everyone ever converted, so most rows are long won or lost; this
+// column (and the Deal filter) lets it be read against CRM's Open tab.
+export const DEAL_OPTIONS = [
+  { value: 'all', label: 'All deals' },
+  { value: 'open', label: 'Open deals' },
+  { value: 'won', label: 'Won' },
+  { value: 'lost', label: 'Lost' },
+  { value: 'archived', label: 'Archived' },
+  { value: 'none', label: 'No deal found' },
+];
+const DEAL_CHIP = {
+  open: { tone: 'info', label: 'Open' },
+  won: { tone: 'brand', label: 'Won' },
+  lost: { tone: 'danger', label: 'Lost' },
+  archived: { tone: 'neutral', label: 'Archived' },
+};
+export function DealChip({ deal }) {
+  const d = DEAL_CHIP[deal?.status];
+  if (!d) return <span style={{ color: 'var(--fg-4)' }} title="No CRM opportunity was found for this contact's email">No deal found</span>;
+  return <span title={deal.opportunityName || undefined}><Chip tone={d.tone} dot>{d.label}</Chip></span>;
+}
+
 // AI reply-intent badge (2026-08-21). Shows WHY a lead is in Hot Leads:
 // a referral, a future window, etc. Only renders for intents that add
 // information beyond the status chip; hint (timing phrase / referred
@@ -191,6 +214,7 @@ export function LeadsFilterStrip({
   profileTypeFilter, onProfileTypeChange,
   outreachStatusFilter, onStatusChange,
   ownerFilter, onOwnerChange, ownerOptions,
+  dealFilter, onDealChange, dealCounts,
   resultCount, noun = 'contact',
   children,
 }) {
@@ -222,6 +246,15 @@ export function LeadsFilterStrip({
       <InlineSelect value={outreachStatusFilter} onChange={(e) => onStatusChange(e.target.value)}>
         {OUTREACH_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </InlineSelect>
+      {onDealChange && (
+        <InlineSelect value={dealFilter || 'all'} onChange={(e) => onDealChange(e.target.value)} aria-label="Deal">
+          {DEAL_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}{o.value !== 'all' && dealCounts && dealCounts[o.value] != null ? ` (${dealCounts[o.value]})` : ''}
+            </option>
+          ))}
+        </InlineSelect>
+      )}
       {onOwnerChange && (
         <InlineSelect value={ownerFilter} onChange={(e) => onOwnerChange(e.target.value)}>
           <option value="all">All owners</option>
@@ -277,6 +310,7 @@ export function LeadsTableV2({
   selectedLeads = [],
   onSelectionChange,
   showOwnerCol = false,
+  showDealCol = false,
   onOpenLead,
   manageProps,
   empty,
@@ -305,6 +339,7 @@ export function LeadsTableV2({
     ...(showOwnerCol ? [{ key: 'owner', header: 'Contact Owner', width: 150 }] : []),
     { key: 'profileType', header: 'Profile Type', width: 110 },
     { key: 'status', header: 'Status', width: 150 },
+    ...(showDealCol ? [{ key: 'deal', header: 'Deal', width: 120 }] : []),
     { key: 'company', header: 'Company', width: 170, flex: true },
     { key: 'location', header: 'Location', width: 150 },
     { key: 'email', header: 'Email', width: 200 },
@@ -421,6 +456,7 @@ export function LeadsTableV2({
             )}
             <td style={td()}><ProfileTypeChip type={lead.profileType} /></td>
             <td style={td()}><OutreachStatusChip status={lead.outreachStatus} /><ReplyIntentChip lead={lead} /><IcpScoreChip lead={lead} /></td>
+            {showDealCol && <td style={td()}><DealChip deal={lead.deal} /></td>}
             <td style={td({ color: 'var(--fg-3)' })}>{lead.companyName || lead.company || <span style={{ color: 'var(--fg-4)' }}>—</span>}</td>
             <td style={td({ color: 'var(--fg-3)' })}>{lead.location || <span style={{ color: 'var(--fg-4)' }}>—</span>}</td>
             <td style={td({ color: 'var(--fg-3)' })}>
