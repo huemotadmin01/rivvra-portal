@@ -594,13 +594,22 @@ function AtsCandidateDetailV2() {
           {/* 2026-11-23: the candidate's own files. A CV describes the person,
               and a refused application is locked — an updated CV had no home. */}
           <Panel title="Files" icon={<Paperclip size={16} />}>
-            <AttachmentsPanel
-              orgSlug={slug}
-              candidateId={candidateId}
-              readOnly={!canEdit}
-              // The server re-reads the CV in the background; pick the result up.
-              onResumeChanged={() => refreshInsightsQuietly(candidate?.aiProcessedAt)}
-            />
+            {/* 2026-12-01: a candidate of another company is shown read-only,
+                and files are read per company — the list call failed with a
+                red "Failed to load attachments". Say where the files are. */}
+            {isCrossCompany ? (
+              <p style={{ font: "450 13px/1.55 'Inter', system-ui, sans-serif", color: 'var(--fg-3)', margin: 0, padding: 8 }}>
+                This candidate&apos;s files are kept in {crossCompanyName}. Switch to {crossCompanyName} to see them.
+              </p>
+            ) : (
+              <AttachmentsPanel
+                orgSlug={slug}
+                candidateId={candidateId}
+                readOnly={!canEdit}
+                // The server re-reads the CV in the background; pick the result up.
+                onResumeChanged={() => refreshInsightsQuietly(candidate?.aiProcessedAt)}
+              />
+            )}
           </Panel>
 
           <Panel
