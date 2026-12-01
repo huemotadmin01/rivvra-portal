@@ -215,7 +215,11 @@ export function CompanyProvider({ children }) {
   //
   // For company-scoped detail pages (/.../<24-hex-id>[/edit]), we navigate to
   // the parent list before remount so the user doesn't sit on a 404.
-  const switchCompany = useCallback(async (companyId) => {
+  //
+  // `stayOnPage` (2026-12-01): the caller is switching TO the company the open
+  // record belongs to ("Switch to Huemot Inc" on a read-only candidate), so
+  // the record is valid after the switch — stay on it instead of the list.
+  const switchCompany = useCallback(async (companyId, { stayOnPage = false } = {}) => {
     if (!orgSlug || !companyId) return;
     if (String(companyId) === String(currentCompanyId)) return;
 
@@ -240,7 +244,7 @@ export function CompanyProvider({ children }) {
 
     // (2) If we were on a record-detail page that belongs to the previous
     // company, navigate to the parent list using react-router (no reload).
-    const safePath = stripDetailIdFromPath(window.location.pathname);
+    const safePath = stayOnPage ? null : stripDetailIdFromPath(window.location.pathname);
     if (safePath) {
       navigate(safePath, { replace: true });
     }

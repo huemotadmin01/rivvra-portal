@@ -540,7 +540,7 @@ function AtsCandidateDetailV2() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => switchCompany(String(candidate.companyId))}
+              onClick={() => switchCompany(String(candidate.companyId), { stayOnPage: true })}
               iconLeft={<Building2 size={13} />}
             >
               Switch to {crossCompanyName}
