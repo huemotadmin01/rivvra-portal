@@ -57,7 +57,21 @@ export function DataTable({
   // Widths the viewer dragged. With `persistKey` they are remembered in this
   // browser (a per-viewer convenience only; the table renders the same
   // without it), so a widened column is still wide after a reload.
-  const storeKey = persistKey ? `rv:colw:${persistKey}` : null;
+  // 2026-12-01: remembered for every table by default. With no `persistKey`
+  // the name is built from the page (record ids removed, so every job page
+  // shares one) and the column set (so two tables on one page stay apart).
+  // `persistKey={false}` turns it off.
+  const storeKey = useMemo(() => {
+    if (persistKey === false) return null;
+    if (persistKey) return `rv:colw:${persistKey}`;
+    try {
+      const page = window.location.pathname
+        .replace(/^\/org\/[^/]+/, '')
+        .replace(/\/(?:[0-9a-f]{24}|\d+)(?=\/|$)/gi, '/:id');
+      return `rv:colw:auto:${page}:${columns.map((c) => c.key).join(',')}`;
+    } catch { return null; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [persistKey, columns.map((c) => c.key).join(',')]);
   const [widths, setWidths] = useState(() => {
     if (!storeKey) return {};
     try {
@@ -77,6 +91,8 @@ export function DataTable({
   const widthsRef = useRef(widths);
   widthsRef.current = widths;
   const drag = useRef(null);
+  // Content-sized tables switch to fixed widths once a column has been dragged.
+  const fixedLayout = !!(resizable || freezeColumns || Object.keys(widths).length);
 
   const keyOf = useCallback((row, i) => (typeof rowKey === 'function' ? rowKey(row, i) : row?.[rowKey] ?? i), [rowKey]);
   const selSet = useMemo(() => new Set(selected), [selected]);
@@ -100,9 +116,19 @@ export function DataTable({
     e.preventDefault(); e.stopPropagation();
     const grip = e.currentTarget;
     drag.current = { key, x: e.clientX, w: th.getBoundingClientRect().width };
+    // A table that sizes its columns by content (`resizable={false}`) has no
+    // fixed widths to drag against. On its first drag, pin every column at
+    // the width it has on screen right now; nothing moves, and from then on
+    // it behaves like any other resizable table.
+    if (!fixedLayout) {
+      const cells = [...th.parentElement.children].slice(selectable ? 1 : 0);
+      const pinned = {};
+      columns.forEach((c, i) => { const el = cells[i]; if (el) pinned[c.key] = Math.round(el.getBoundingClientRect().width); });
+      setWidths((p) => ({ ...pinned, ...p }));
+    }
     const move = (ev) => {
       if (!drag.current) return;
-      const w = Math.max(64, drag.current.w + (ev.clientX - drag.current.x));
+      const w = Math.round(Math.max(64, drag.current.w + (ev.clientX - drag.current.x)));
       // Use the closed-over `key`, not `drag.current.key`: the updater runs
       // lazily during React's next render, and a mouseup in between nulls
       // `drag.current` — which threw "Cannot read properties of null
@@ -127,7 +153,10 @@ export function DataTable({
   // Double-click a column edge: back to that column's starting width.
   const resetWidth = (e, key) => {
     e.preventDefault(); e.stopPropagation();
-    const next = { ...widthsRef.current }; delete next[key];
+    // A content-sized table goes back to content sizing as a whole: with the
+    // other columns still pinned, one unpinned column would take all the spare room.
+    const next = resizable ? { ...widthsRef.current } : {};
+    delete next[key];
     setWidths(next);
     saveWidths(next);
   };
@@ -162,7 +191,16 @@ export function DataTable({
   const numW = (c) => (typeof c.width === 'number' ? c.width : 120);
   const selW = selectable ? 40 : 0;
   const leftOf = (ci) => selW + columns.slice(0, ci).reduce((a, c) => a + numW(c), 0);
-  const tableMinWidth = freeze ? selW + columns.reduce((a, c) => a + numW(c), 0) : undefined;
+  // A content-sized table that has been dragged ("soft"): its last column is
+  // left to take up the spare room, so the edge being dragged follows the
+  // pointer instead of every column stretching to refill the table. Its
+  // pinned width still counts toward the table's minimum, so widening other
+  // columns scrolls the table sideways rather than squeezing it to nothing.
+  const soft = !resizable && !freeze && Object.keys(widths).length > 0;
+  const lastKey = columns[columns.length - 1]?.key;
+  const tableMinWidth = freeze
+    ? selW + columns.reduce((a, c) => a + numW(c), 0)
+    : soft ? selW + columns.reduce((a, c) => a + (widths[c.key] || 0), 0) : undefined;
   const frozenHead = (ci) => (ci < freeze ? {
     position: 'sticky', left: leftOf(ci), zIndex: 4,
     ...(ci === freeze - 1 ? { boxShadow: 'inset -1px 0 0 var(--line-2, rgba(255,255,255,.11))' } : {}),
@@ -181,10 +219,10 @@ export function DataTable({
       {...rest}
     >
       <div style={scrollH ? { overflow: 'auto', maxHeight: scrollH } : { overflowX: 'auto' }}>
-        <table style={{ width: '100%', minWidth: tableMinWidth, borderCollapse: 'separate', borderSpacing: 0, tableLayout: resizable || freeze ? 'fixed' : 'auto' }}>
+        <table style={{ width: '100%', minWidth: tableMinWidth, borderCollapse: 'separate', borderSpacing: 0, tableLayout: fixedLayout ? 'fixed' : 'auto' }}>
           <colgroup>
             {selectable && <col style={{ width: 40 }} />}
-            {columns.map((c) => <col key={c.key} style={{ width: freeze && c.flex ? 'auto' : (widths[c.key] ?? c.width ?? 'auto') }} />)}
+            {columns.map((c) => <col key={c.key} style={{ width: (freeze && c.flex) || (soft && c.key === lastKey) ? 'auto' : (widths[c.key] ?? c.width ?? 'auto') }} />)}
           </colgroup>
           <thead>
             <tr>
@@ -222,7 +260,7 @@ export function DataTable({
                         </button>
                       ) : c.header}
                     </span>
-                    {resizable && ci < columns.length - 1 && (
+                    {resizable !== 'off' && ci < columns.length - 1 && (
                       <span
                         className="rv-col-grip"
                         title="Drag to resize · double-click to reset"

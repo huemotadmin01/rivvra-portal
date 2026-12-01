@@ -158,6 +158,9 @@ export default function ResizableTable({
         </div>
       )}
 
+      {/* Same visible column edge as the ds DataTable (2026-12-01). */}
+      <style>{'.rv-col-grip::after{content:"";position:absolute;right:0;top:24%;height:52%;width:1px;background:var(--fg-4,#828e9f);opacity:.55;transition:background 110ms,top 110ms,height 110ms,opacity 110ms}'
+        + '.rv-col-grip:hover::after,.rv-col-grip:active::after{top:0;height:100%;width:2px;opacity:1;background:var(--brand,#22c55e)}'}</style>
       <div className="overflow-x-auto">
         <table className="text-sm" style={{ width: totalWidth, tableLayout: 'fixed' }}>
           <colgroup>
@@ -186,7 +189,8 @@ export default function ResizableTable({
                       role="separator"
                       aria-orientation="vertical"
                       onMouseDown={(e) => onMouseDownHandle(e, c.key, c.minWidth)}
-                      className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize hover:bg-rivvra-500/40 active:bg-rivvra-500/60 transition-colors"
+                      className="rv-col-grip absolute top-0 right-0 h-full cursor-col-resize"
+                      style={{ width: 9 }}
                       title="Drag to resize"
                     />
                   </th>

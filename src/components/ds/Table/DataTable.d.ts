@@ -36,8 +36,12 @@ export interface DataTableProps<Row = any> extends Omit<React.HTMLAttributes<HTM
   selectable?: boolean;
   selected?: (string | number)[];
   onSelectedChange?: (keys: (string | number)[]) => void;
-  /** Drag handles on header edges. Default true. */
-  resizable?: boolean;
+  /**
+   * `true` (default): fixed-width columns with drag handles. `false`: columns
+   * size to their content until the viewer drags one, then keep the dragged
+   * widths. `'off'`: no drag handles at all.
+   */
+  resizable?: boolean | 'off';
   stickyHeader?: boolean;
   /** Offset for the sticky header when it sits below other sticky chrome. */
   stickyTop?: number;
@@ -67,10 +71,11 @@ export interface DataTableProps<Row = any> extends Omit<React.HTMLAttributes<HTM
    */
   maxHeight?: string | number | null;
   /**
-   * Remember the widths the viewer dragged, in this browser, under this name
-   * (e.g. `'ats:jobs'`). Double-clicking a column edge resets that column.
+   * Dragged widths are remembered in this browser. By default the name is
+   * built from the page and the column set; pass a name (e.g. `'ats:jobs'`)
+   * to fix it, or `false` to not remember. Double-click a column edge to reset.
    */
-  persistKey?: string | null;
+  persistKey?: string | false | null;
 }
 
 /**
