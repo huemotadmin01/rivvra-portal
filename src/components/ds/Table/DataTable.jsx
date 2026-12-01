@@ -49,10 +49,33 @@ export function DataTable({
   // other table renders exactly as before.
   freezeColumns = 0,
   maxHeight = null,
+  // Opt-in: remember dragged column widths in this browser under this name.
+  persistKey = null,
   ...rest
 }) {
   const d = DENSITY[density] || DENSITY.comfortable;
-  const [widths, setWidths] = useState({});
+  // Widths the viewer dragged. With `persistKey` they are remembered in this
+  // browser (a per-viewer convenience only; the table renders the same
+  // without it), so a widened column is still wide after a reload.
+  const storeKey = persistKey ? `rv:colw:${persistKey}` : null;
+  const [widths, setWidths] = useState(() => {
+    if (!storeKey) return {};
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(storeKey) || '{}');
+      const out = {};
+      for (const k of Object.keys(saved || {})) if (Number.isFinite(saved[k]) && saved[k] >= 64) out[k] = saved[k];
+      return out;
+    } catch { return {}; }
+  });
+  const saveWidths = (next) => {
+    if (!storeKey) return;
+    try {
+      if (Object.keys(next).length) window.localStorage.setItem(storeKey, JSON.stringify(next));
+      else window.localStorage.removeItem(storeKey);
+    } catch { /* private window / blocked storage: widths just don't persist */ }
+  };
+  const widthsRef = useRef(widths);
+  widthsRef.current = widths;
   const drag = useRef(null);
 
   const keyOf = useCallback((row, i) => (typeof rowKey === 'function' ? rowKey(row, i) : row?.[rowKey] ?? i), [rowKey]);
@@ -75,6 +98,7 @@ export function DataTable({
 
   const startResize = (e, key, th) => {
     e.preventDefault(); e.stopPropagation();
+    const grip = e.currentTarget;
     drag.current = { key, x: e.clientX, w: th.getBoundingClientRect().width };
     const move = (ev) => {
       if (!drag.current) return;
@@ -85,9 +109,27 @@ export function DataTable({
       // (reading 'key')" straight into the page ErrorBoundary (prod, 2026-09-07).
       setWidths((p) => ({ ...p, [key]: w }));
     };
-    const up = () => { drag.current = null; window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); document.body.style.cursor = ''; };
+    const up = () => {
+      drag.current = null; window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+      document.body.style.cursor = ''; document.body.style.userSelect = '';
+      grip?.classList.remove('is-drag');
+      // One tick later, so the last mousemove's width has been applied.
+      setTimeout(() => saveWidths(widthsRef.current), 0);
+    };
     window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
     document.body.style.cursor = 'col-resize';
+    // Without this the drag selects header/cell text as the pointer passes.
+    document.body.style.userSelect = 'none';
+    // Marked on the element itself rather than through state, so starting a
+    // drag does not re-render the whole table.
+    grip?.classList.add('is-drag');
+  };
+  // Double-click a column edge: back to that column's starting width.
+  const resetWidth = (e, key) => {
+    e.preventDefault(); e.stopPropagation();
+    const next = { ...widthsRef.current }; delete next[key];
+    setWidths(next);
+    saveWidths(next);
   };
 
   // 2026-11-04: every table gets its own scroll area once it is taller than
@@ -182,8 +224,12 @@ export function DataTable({
                     </span>
                     {resizable && ci < columns.length - 1 && (
                       <span
+                        className="rv-col-grip"
+                        title="Drag to resize · double-click to reset"
                         onMouseDown={(e) => startResize(e, c.key, e.currentTarget.parentElement)}
-                        style={{ position: 'absolute', top: 0, right: 0, width: 7, height: '100%', cursor: 'col-resize', zIndex: 3 }}
+                        onDoubleClick={(e) => resetWidth(e, c.key)}
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ position: 'absolute', top: 0, right: 0, width: 9, height: '100%', cursor: 'col-resize', zIndex: 3 }}
                       />
                     )}
                   </th>
@@ -275,7 +321,11 @@ export function DataTable({
         </table>
       </div>
       {showEmpty && <div style={{ padding: '48px 24px' }}>{empty}</div>}
-      <style>{'@keyframes rv-pulse{0%,100%{opacity:.5}50%{opacity:.85}}'}</style>
+      <style>{'@keyframes rv-pulse{0%,100%{opacity:.5}50%{opacity:.85}}'
+        // The column edge you can drag: a faint divider at rest so it can be
+        // found, a full-height brand line on hover and while dragging.
+        + '.rv-col-grip::after{content:"";position:absolute;right:0;top:24%;height:52%;width:1px;background:var(--fg-4,#828e9f);opacity:.55;transition:background 110ms,top 110ms,height 110ms,opacity 110ms}'
+        + '.rv-col-grip:hover::after,.rv-col-grip.is-drag::after{top:0;height:100%;width:2px;opacity:1;background:var(--brand,#22c55e)}'}</style>
     </div>
   );
 }

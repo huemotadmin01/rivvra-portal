@@ -261,11 +261,29 @@ export default function AtsJobPositionsV2() {
         </span>
       ),
     },
-    { key: 'department', header: 'Department', sortable: true, muted: true, width: 140 },
-    { key: 'status', header: 'Status', sortable: true, width: 100, render: (j) => statusChip(j.status) },
+    { key: 'department', header: 'Department', sortable: true, muted: true, width: 120 },
+    { key: 'status', header: 'Status', sortable: true, width: 90, render: (j) => statusChip(j.status) },
     { key: 'requiredExperience', header: 'Experience', sortable: true, muted: true, width: 110 },
     { key: 'hiringMode', header: 'Hiring Mode', sortable: true, muted: true, width: 120 },
     { key: 'approvalStatus', header: 'Approval', sortable: true, width: 110, render: (j) => approvalChip(j.approvalStatus) },
+    {
+      key: 'clientName', header: 'Client', sortable: true, width: 150,
+      render: (j) => (j.clientContactId && j.clientName) ? (
+        <Link to={orgPath(`/contacts/${j.clientContactId}`)} onClick={(e) => e.stopPropagation()} style={{ color: 'var(--fg-2)' }} title={j.clientName}>
+          {j.clientName}
+        </Link>
+      ) : (j.clientName ? <span title={j.clientName}>{j.clientName}</span> : null),
+    },
+    // 2026-12-01: the salesperson who owns the client account (same field the
+    // job page shows as Account Owner). Sits next to Client, ahead of Recruiter.
+    {
+      key: 'accountOwnerName', header: 'Account Owner', sortable: true, width: 160,
+      render: (j) => (j.accountOwnerId && j.accountOwnerName) ? (
+        <Link to={orgPath(`/employee/${j.accountOwnerId}`)} onClick={(e) => e.stopPropagation()} style={{ color: 'var(--fg-2)' }} title={j.accountOwnerName}>
+          {j.accountOwnerName}
+        </Link>
+      ) : (j.accountOwnerName ? <span title={j.accountOwnerName}>{j.accountOwnerName}</span> : null),
+    },
     {
       key: 'recruiterName', header: 'Recruiter', width: 140,
       render: (j) => (j.recruiterId && j.recruiterName) ? (
@@ -273,14 +291,6 @@ export default function AtsJobPositionsV2() {
           {j.recruiterName}
         </Link>
       ) : (j.recruiterName || null),
-    },
-    {
-      key: 'clientName', header: 'Client', sortable: true, width: 150,
-      render: (j) => (j.clientContactId && j.clientName) ? (
-        <Link to={orgPath(`/contacts/${j.clientContactId}`)} onClick={(e) => e.stopPropagation()} style={{ color: 'var(--fg-2)' }}>
-          {j.clientName}
-        </Link>
-      ) : (j.clientName || null),
     },
     {
       key: 'published', header: 'Published', align: 'center', width: 90,
@@ -426,6 +436,7 @@ export default function AtsJobPositionsV2() {
         columns={columns}
         rows={isGrouped ? [] : jobs}
         rowKey="_id"
+        persistKey="ats:jobs"
         density={density}
         loading={loading}
         sort={dsSort}

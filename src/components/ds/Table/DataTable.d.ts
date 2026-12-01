@@ -66,6 +66,11 @@ export interface DataTableProps<Row = any> extends Omit<React.HTMLAttributes<HTM
    * horizontal scrollbar is always on screen and the header stays pinned.
    */
   maxHeight?: string | number | null;
+  /**
+   * Remember the widths the viewer dragged, in this browser, under this name
+   * (e.g. `'ats:jobs'`). Double-clicking a column edge resets that column.
+   */
+  persistKey?: string | null;
 }
 
 /**
