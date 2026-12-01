@@ -490,3 +490,31 @@
   min-height: 24px;
   transform: translate(-50%, -50%);
 }
+
+/* ── Column edges on hand-made tables (2026-12-01) ─────────────────────────
+   Pairs with src/lib/tableColumnResize.js. The shared tables draw their own
+   handle (.rv-col-grip); every other table in the app shell gets the same
+   visible edge here. Drawn as a background image so no element is added and
+   no positioning changes; !important because many headers set an inline
+   `background` shorthand, which would otherwise wipe it. */
+.ds-shell table:not(:has(.rv-col-grip)) thead th:not(:last-child):not([colspan]) {
+  background-image: linear-gradient(color-mix(in srgb, var(--fg-4, #828e9f) 55%, transparent), color-mix(in srgb, var(--fg-4, #828e9f) 55%, transparent)) !important;
+  background-repeat: no-repeat !important;
+  background-size: 1px 52% !important;
+  background-position: right center !important;
+}
+.ds-shell [data-no-col-resize] table thead th,
+.ds-shell table[data-no-col-resize] thead th {
+  background-image: none !important;
+}
+.ds-shell table thead th.rv-th-hot {
+  background-image: linear-gradient(var(--brand, #22c55e), var(--brand, #22c55e)) !important;
+  background-size: 2px 100% !important;
+}
+html.rv-col-resizing .ds-shell table thead th,
+html.rv-col-resizing .ds-shell table thead th * {
+  cursor: col-resize !important;
+}
+@media print {
+  .ds-shell table thead th { background-image: none !important; }
+}

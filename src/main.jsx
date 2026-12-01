@@ -13,8 +13,11 @@ import { initAnalytics } from './lib/analytics.js'
 // First-touch UTM capture — must run before the router touches the URL.
 import { captureAttribution } from './lib/attribution.js'
 import App from './App.jsx'
+import { initTableColumnResize } from './lib/tableColumnResize.js'
 
 initSentry()
+// Drag-to-resize for the hand-made tables (shared tables have their own).
+initTableColumnResize()
 captureAttribution()
 initAnalytics()
 
