@@ -5,8 +5,8 @@
  * marked "from e-mail log". HR (Employee-app) admins only.
  */
 import { useEffect, useState } from 'react';
-import { ClipboardCheck, Loader2, CircleDot, CheckCircle2, Mail, LogIn, Eye, AlertTriangle } from 'lucide-react';
-import { Panel, Chip } from '../ds';
+import { ClipboardCheck, Loader2, CircleDot, CheckCircle2, Mail, LogIn, Eye, AlertTriangle, Undo2 } from 'lucide-react';
+import { Panel, Chip, Button } from '../ds';
 import employeeApi from '../../utils/employeeApi';
 import { fmtDateTime, timeAgo, daysSince, ONBOARDING_STAGES } from '../../utils/activityTime';
 
@@ -17,10 +17,11 @@ const ICONS = {
   form_requested: Mail, form_link_resent: Mail,
   invite_accepted: LogIn, linked_existing_user: LogIn,
   form_shown: Eye,
-  form_submitted: CheckCircle2, form_updated: CheckCircle2,
+  form_submitted: CheckCircle2, form_updated: CheckCircle2, form_resubmitted: CheckCircle2,
+  correction_requested: Undo2,
 };
 
-export default function OnboardingTimelinePanel({ orgSlug, employeeId, refreshKey, style }) {
+export default function OnboardingTimelinePanel({ orgSlug, employeeId, refreshKey, style, onRequestCorrection }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
 
@@ -33,7 +34,11 @@ export default function OnboardingTimelinePanel({ orgSlug, employeeId, refreshKe
     return () => { cancelled = true; };
   }, [orgSlug, employeeId, refreshKey]);
 
-  const stage = data ? (ONBOARDING_STAGES[data.stage] || { label: data.stage, tone: 'neutral' }) : null;
+  // Sent back with comments (2026-12-01): still "form pending", said plainly.
+  const correction = data?.correction || null;
+  const stage = data
+    ? (correction ? { label: 'Sent back for correction', tone: 'warn' } : (ONBOARDING_STAGES[data.stage] || { label: data.stage, tone: 'neutral' }))
+    : null;
   const pendingDays = data?.stage === 'form_pending' || data?.stage === 'invited' ? daysSince(data.lastRequestedAt) : null;
   const events = [...(data?.events || [])].reverse(); // newest first
 
@@ -41,7 +46,18 @@ export default function OnboardingTimelinePanel({ orgSlug, employeeId, refreshKe
     <Panel
       title="Onboarding"
       icon={<ClipboardCheck size={14} />}
-      actions={stage ? <Chip tone={stage.tone}>{stage.label}{pendingDays != null ? ` · ${pendingDays} d` : ''}</Chip> : null}
+      actions={stage ? (
+        <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {data?.stage === 'completed' && onRequestCorrection && (
+            <Button variant="ghost" size="sm" type="button" iconLeft={<Undo2 size={13} />}
+              title="Something on the form is wrong? Send it back with your comments."
+              onClick={() => onRequestCorrection(data.completedAt)}>
+              Send back for correction
+            </Button>
+          )}
+          <Chip tone={stage.tone}>{stage.label}{pendingDays != null ? ` · ${pendingDays} d` : ''}</Chip>
+        </span>
+      ) : null}
       style={style}
     >
       <div style={{ padding: 8 }}>
@@ -54,12 +70,23 @@ export default function OnboardingTimelinePanel({ orgSlug, employeeId, refreshKe
         {data && (
           <>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginBottom: 14 }}>
-              <Fact label="Form submitted" value={data.completedAt ? fmtDateTime(data.completedAt) : 'Not yet'} />
+              <Fact label={correction ? 'First submitted' : 'Form submitted'} value={data.completedAt ? fmtDateTime(data.completedAt) : 'Not yet'} sub={correction ? 'Waiting for the corrected form' : null} />
               <Fact label="Last asked" value={data.lastRequestedAt ? timeAgo(data.lastRequestedAt) : '—'} sub={data.lastRequestedAt ? fmtDateTime(data.lastRequestedAt) : null} />
               <Fact label="Last sign-in" value={data.login?.lastLogin ? timeAgo(data.login.lastLogin) : (data.login ? '—' : 'No login yet')} sub={data.login?.lastLogin ? fmtDateTime(data.login.lastLogin) : null} />
               <Fact label="Last active" value={data.login?.lastActiveAt ? timeAgo(data.login.lastActiveAt) : '—'} sub={data.login?.lastActiveAt ? fmtDateTime(data.login.lastActiveAt) : null} />
             </div>
 
+            {correction && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 'var(--r-2)', background: 'var(--warn-soft)', marginBottom: 14 }}>
+                <Undo2 size={14} style={{ color: 'var(--warn-ink)', flexShrink: 0, marginTop: 2 }} />
+                <div style={{ minWidth: 0 }}>
+                  <p style={text(600, 12, 'var(--warn-ink)')}>
+                    Sent back for correction{correction.requestedByName ? ` by ${correction.requestedByName}` : ''}{correction.requestedAt ? ` · ${fmtDateTime(correction.requestedAt)}` : ''}
+                  </p>
+                  <p style={{ ...text(400, 12.5, 'var(--fg-2)'), marginTop: 3, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{correction.comments}</p>
+                </div>
+              </div>
+            )}
             {data.missing?.length > 0 ? (
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 'var(--r-2)', background: 'var(--warn-soft)', marginBottom: 14 }}>
                 <AlertTriangle size={14} style={{ color: 'var(--warn-ink)', flexShrink: 0, marginTop: 2 }} />
@@ -84,12 +111,15 @@ export default function OnboardingTimelinePanel({ orgSlug, employeeId, refreshKe
                   const failed = e.meta?.emailStatus === 'failed';
                   return (
                     <li key={i} style={{ display: 'flex', gap: 10, padding: '7px 2px', borderTop: i ? '1px solid var(--line)' : 'none' }}>
-                      <Icon size={14} style={{ color: e.type.startsWith('form_submitted') ? 'var(--brand-ink)' : 'var(--fg-4)', flexShrink: 0, marginTop: 2 }} />
+                      <Icon size={14} style={{ color: (e.type === 'form_submitted' || e.type === 'form_resubmitted') ? 'var(--brand-ink)' : 'var(--fg-4)', flexShrink: 0, marginTop: 2 }} />
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <p style={text(500, 12.5, 'var(--fg)')}>
                           {e.label}
                           {failed && <span style={{ color: 'var(--danger)' }}> — e-mail failed</span>}
                         </p>
+                        {e.type === 'correction_requested' && e.meta?.comments && (
+                          <p style={{ ...text(400, 12, 'var(--fg-3)'), margin: '2px 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>“{e.meta.comments}”</p>
+                        )}
                         <p style={text(400, 11, 'var(--fg-4)')}>
                           {fmtDateTime(e.at)}
                           {e.by ? ` · by ${e.by}` : ''}

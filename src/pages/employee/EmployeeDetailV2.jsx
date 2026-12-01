@@ -69,6 +69,7 @@ import QuickAddClientModal from '../../components/QuickAddClientModalV2';
 import AssignmentDocs from '../../components/employee/AssignmentDocs';
 import { Paperclip } from 'lucide-react';
 import OnboardingTimelinePanel from '../../components/employee/OnboardingTimelinePanel';
+import OnboardingCorrectionModal from '../../components/employee/OnboardingCorrectionModal';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -230,6 +231,7 @@ export default function EmployeeDetail() {
   }, [showLettersMenu]);
   const [sendingOnboardingLink, setSendingOnboardingLink] = useState(false);
   const [onboardingRefresh, setOnboardingRefresh] = useState(0);
+  const [correctionModal, setCorrectionModal] = useState(null); // { completedAt } | null
   const [resendingInvite, setResendingInvite] = useState(false);
   const [employeeDocs, setEmployeeDocs] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
@@ -870,6 +872,23 @@ export default function EmployeeDetail() {
     setCtcSaving(false);
   };
 
+  // ── Send back for correction / resend only (from the correction modal) ───
+  const handleSendBackForCorrection = async (comments) => {
+    const res = await employeeApi.requestOnboardingCorrection(currentOrg.slug, employeeId, comments);
+    if (!res.success) throw new Error(res.error || 'Could not send the form back');
+    setCorrectionModal(null);
+    setEmployee((prev) => (prev ? { ...prev, onboardingStatus: 'pending' } : prev));
+    setOnboardingRefresh((n) => n + 1);
+    showToast(`Sent back to ${employee?.fullName || 'the employee'} for correction`, 'success');
+  };
+  const handleResendOnboardingLinkOnly = async () => {
+    const res = await employeeApi.sendOnboardingLink(currentOrg.slug, employeeId, { resend: true });
+    if (!res.success) throw new Error(res.error || 'Failed to send onboarding link');
+    setCorrectionModal(null);
+    setOnboardingRefresh((n) => n + 1);
+    showToast('Onboarding form link sent to ' + (employee?.email || 'the employee'), 'success');
+  };
+
   // ── Send Onboarding Form Link ────────────────────────────────────────────
   const handleSendOnboardingLink = async () => {
     if (!currentOrg?.slug || !employeeId || sendingOnboardingLink) return;
@@ -879,17 +898,12 @@ export default function EmployeeDetail() {
       try {
         res = await employeeApi.sendOnboardingLink(currentOrg.slug, employeeId);
       } catch (err) {
-        // Already filled in — ask before emailing again (2026-11-18). A resend
-        // no longer makes them fill the form again before using the app.
+        // Already filled in (2026-11-18): never silently ask them to fill it
+        // again. 2026-12-01: HR chooses — send it back for correction with
+        // comments, or only resend the link.
         if (err.code !== 'ONBOARDING_ALREADY_COMPLETED') throw err;
-        const when = err.completedAt
-          ? ' on ' + new Date(err.completedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-          : '';
-        if (!window.confirm(
-          `${employee?.fullName || 'This employee'} already completed the onboarding form${when}.\n\n` +
-          'Send the link anyway? They can use it to update their details, but they will NOT be asked to fill the form again.'
-        )) return;
-        res = await employeeApi.sendOnboardingLink(currentOrg.slug, employeeId, { resend: true });
+        setCorrectionModal({ completedAt: err.completedAt || null });
+        return;
       }
       if (res.success) {
         setOnboardingRefresh((n) => n + 1);
@@ -1314,7 +1328,17 @@ export default function EmployeeDetail() {
       {/* ── Onboarding timeline (HR admins, 2026-11-18) ─────────────────── */}
       {isAdmin && (
         <div className="mb-5">
-          <OnboardingTimelinePanel orgSlug={currentOrg?.slug} employeeId={emp._id} refreshKey={onboardingRefresh} />
+          <OnboardingTimelinePanel orgSlug={currentOrg?.slug} employeeId={emp._id} refreshKey={onboardingRefresh}
+            onRequestCorrection={emp.status === 'active' && emp.linkedUserId && emp.email ? (completedAt) => setCorrectionModal({ completedAt: completedAt || null }) : undefined} />
+          <OnboardingCorrectionModal
+            open={!!correctionModal}
+            onClose={() => setCorrectionModal(null)}
+            employeeName={emp.fullName}
+            employeeEmail={emp.email}
+            completedAt={correctionModal?.completedAt}
+            onSendBack={handleSendBackForCorrection}
+            onResendOnly={handleResendOnboardingLinkOnly}
+          />
         </div>
       )}
 

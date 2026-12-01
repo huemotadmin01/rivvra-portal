@@ -502,6 +502,15 @@ const employeeApi = {
     });
   },
 
+  // Send a submitted onboarding form back with HR's comments (2026-12-01).
+  // The person is asked to fill it again; earlier answers stay filled in.
+  requestOnboardingCorrection(orgSlug, employeeId, comments) {
+    return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/request-onboarding-correction`, {
+      method: 'POST',
+      body: JSON.stringify({ comments }),
+    });
+  },
+
   // Onboarding timeline for HR (2026-11-18): stage, missing details, steps.
   getOnboardingTimeline(orgSlug, employeeId) {
     return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/onboarding`);

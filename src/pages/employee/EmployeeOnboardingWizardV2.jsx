@@ -7,7 +7,7 @@ import { STEPS as ONBOARDING_STEPS } from '../../components/employee/OnboardingS
 import DocumentUpload from '../../components/employee/DocumentUpload';
 import {
   Loader2, User, Users, Building2, GraduationCap, ClipboardCheck, Briefcase,
-  Plus, Trash2, ChevronRight, ChevronLeft, CheckCircle,
+  Plus, Trash2, ChevronRight, ChevronLeft, CheckCircle, AlertTriangle,
 } from 'lucide-react';
 import {
   Panel, Button, Input, Select, Switch, Field, Callout, EmptyState, PageSpinner, Stepper,
@@ -1071,6 +1071,10 @@ export default function EmployeeOnboardingWizardV2() {
     review: renderReview,
   };
 
+  // HR sent the submitted form back with comments, and it is still waiting.
+  const oc = employee?.onboardingCorrection;
+  const correction = oc?.comments && !oc.resolvedAt && employee?.onboardingStatus === 'pending' ? oc : null;
+
   const isFirst = step === STEP_ORDER[0];
   const isLast = step === STEP_ORDER[STEP_ORDER.length - 1];
 
@@ -1079,12 +1083,33 @@ export default function EmployeeOnboardingWizardV2() {
       <div style={{ width: '100%', maxWidth: 820, padding: '24px 16px' }}>
         <div style={{ textAlign: 'center', marginBottom: 8 }}>
           <h1 style={{ font: "700 20px/1.3 'Inter', system-ui, sans-serif", letterSpacing: '-0.015em', color: 'var(--fg)', margin: 0 }}>
-            Welcome to {currentOrg?.name || 'your workspace'}!
+            {correction ? 'Please correct your onboarding details' : `Welcome to ${currentOrg?.name || 'your workspace'}!`}
           </h1>
           <p style={{ font: "400 12.5px/1.5 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', margin: '5px 0 0' }}>
-            Let&apos;s set up your profile. This will only take a few minutes.
+            {correction
+              ? 'Your earlier answers are filled in. Change what needs correcting, then submit the form again.'
+              : 'Let\u2019s set up your profile. This will only take a few minutes.'}
           </p>
         </div>
+
+        {/* Sent back by HR with comments (2026-12-01) — shown on every step. */}
+        {correction && (
+          <div role="status" style={{
+            display: 'flex', gap: 12, alignItems: 'flex-start', margin: '14px 0 16px', padding: '12px 16px',
+            borderRadius: 'var(--r-2, 12px)', background: 'var(--warn-soft)',
+            boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--warn, #f59e0b) 28%, transparent)',
+          }}>
+            <AlertTriangle size={16} style={{ color: 'var(--warn-ink)', flexShrink: 0, marginTop: 2 }} />
+            <div style={{ minWidth: 0 }}>
+              <p style={{ font: "600 13px/1.45 'Inter', system-ui, sans-serif", color: 'var(--warn-ink)', margin: 0 }}>
+                {correction.requestedByName ? `${correction.requestedByName} asked you to correct this form` : 'You have been asked to correct this form'}
+              </p>
+              <p style={{ font: "450 13.5px/1.55 'Inter', system-ui, sans-serif", color: 'var(--fg)', margin: '4px 0 0', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {correction.comments}
+              </p>
+            </div>
+          </div>
+        )}
 
         <Stepper steps={STEPPER_STEPS} value={step} />
 
