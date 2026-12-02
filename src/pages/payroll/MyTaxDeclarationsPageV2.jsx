@@ -4,7 +4,7 @@ import { useCompany } from '../../context/CompanyContext';
 import {
   getMyTax, updateMyTaxRegime, updateMyTaxDeclarations, getMyTaxReport, getMyTaxProofs,
   uploadTaxProof, deleteTaxProof, downloadTaxProof, getTaxProofUrl, getPublicPlatformSetting,
-  SECTION_80C_KEYS, SECTION_80D_KEYS, normalize80CItems, normalize80D,
+  SECTION_80C_KEYS, SECTION_80D_KEYS, normalize80CItems, normalize80D, counted80D, counted24b,
 } from '../../utils/payrollApi';
 import { useToast } from '../../context/ToastContext';
 import DocumentPreviewModal from '../../components/shared/DocumentPreviewModal';
@@ -213,16 +213,22 @@ export default function MyTaxDeclarationsPageV2() {
     // In-flight guard — a double-click used to fire two PUTs plus two report
     // reloads that could resolve out of order.
     if (switchingRegime) return;
+    if (newRegime === regime) return;
+    // 2026-12-02: the switch takes effect on the very next payroll, so ask first.
+    if (!window.confirm(newRegime === 'old'
+      ? 'Switch to the Old Regime?\n\nYour TDS will be recalculated from the next payroll. Until you enter your declarations below, tax is worked out with no deductions, so it can be much higher. The change is recorded.'
+      : 'Switch to the New Regime?\n\nYour declared deductions will stop counting and your TDS will be recalculated from the next payroll. The change is recorded.')) return;
     setSwitchingRegime(true);
     try {
       await updateMyTaxRegime(orgSlug, newRegime);
       setRegime(newRegime);
       showToast(`Switched to ${newRegime === 'old' ? 'Old' : 'New'} Regime`);
+      getMyTax(orgSlug).then((r) => { if (r?.tax) setTaxInfo(r.tax); }).catch(() => {});
       // Reload comparison
       const reportRes = await getMyTaxReport(orgSlug, fy).catch(() => null);
       if (reportRes?.report?.comparison) setComparison(reportRes.report.comparison);
     } catch (err) {
-      showToast('Failed to switch regime', 'error');
+      showToast(err?.response?.data?.message || err?.message || 'Failed to switch regime', 'error');
     } finally {
       setSwitchingRegime(false);
     }
@@ -234,7 +240,7 @@ export default function MyTaxDeclarationsPageV2() {
     try {
       const hraRentAnnual = (Number(declarations.hra.rentPaidMonthly) || 0) * 12;
       const items = declarations.section80C;
-      await updateMyTaxDeclarations(orgSlug, {
+      const saveRes = await updateMyTaxDeclarations(orgSlug, {
         financialYear: fy,
         regime,
         declarations: {
@@ -254,7 +260,9 @@ export default function MyTaxDeclarationsPageV2() {
           },
         },
       });
-      showToast('Declarations saved');
+      showToast(saveRes?.limited?.length
+        ? `Saved. ${saveRes.limited.map((l) => l.section).join(', ')}: more was entered than the law allows, so only the allowed amount counts.`
+        : 'Declarations saved');
       loadData();
     } catch (err) {
       showToast(err.message || 'Failed to save', 'error');
@@ -345,9 +353,12 @@ export default function MyTaxDeclarationsPageV2() {
   }
 
   const isApproved = status === 'approved';
-  const total80D = sumItems(declarations.section80D);
+  // What COUNTS after the statutory limits (the same rule payroll applies).
+  const total80D = counted80D(declarations.section80D);
+  const entered80D = sumItems(declarations.section80D);
+  const total24b = counted24b(declarations.section24b);
   const total80C = Math.min(sumItems(declarations.section80C), section80CLimit);
-  const totalDeclared = total80C + total80D + (Number(declarations.section80E) || 0) + (Number(declarations.section80G) || 0) + (Number(declarations.section24b) || 0);
+  const totalDeclared = total80C + total80D + (Number(declarations.section80E) || 0) + (Number(declarations.section80G) || 0) + total24b;
   const rentAnnual = (Number(declarations.hra.rentPaidMonthly) || 0) * 12;
   const statusInfo = status ? STATUS_STYLES[status] : null;
 
@@ -395,13 +406,30 @@ export default function MyTaxDeclarationsPageV2() {
                   size="sm"
                   variant={regime === key ? 'primary' : 'ghost'}
                   onClick={() => handleRegimeSwitch(key)}
-                  disabled={isApproved || switchingRegime}
+                  disabled={isApproved || switchingRegime || (taxInfo?.regimeCanChange === false && regime !== key)}
                 >
                   {label}
                 </Button>
               ))}
             </div>
           </div>
+
+          {/* 2026-12-02: company rule on regime changes, the last change, and any previous-employer figures HR has recorded */}
+          {taxInfo?.regimeCanChange === false && !isApproved && (
+            <div style={{ marginTop: 12 }}>
+              <Callout tone="warn" icon={<Info size={15} />}>{taxInfo.regimeLockReason || 'Your tax regime can no longer be changed here. Please contact HR/payroll.'}</Callout>
+            </div>
+          )}
+          {taxInfo?.lastRegimeChange && (
+            <div style={{ font: "400 11.5px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', marginTop: 10 }}>
+              Last changed on {new Date(taxInfo.lastRegimeChange.at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ({taxInfo.lastRegimeChange.from === 'old' ? 'Old' : 'New'} → {taxInfo.lastRegimeChange.to === 'old' ? 'Old' : 'New'}, by {taxInfo.lastRegimeChange.source === 'hr' ? 'HR' : 'you'}).
+            </div>
+          )}
+          {taxInfo?.previousEmployer && (
+            <div style={{ font: "400 11.5px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', marginTop: 10 }}>
+              Included from your previous employer{taxInfo.previousEmployer.name ? ` (${taxInfo.previousEmployer.name})` : ''} this year: salary ₹{fmt(taxInfo.previousEmployer.gross)}, tax already deducted ₹{fmt(taxInfo.previousEmployer.tds)}. Tell HR if this is wrong.
+            </div>
+          )}
 
           {/* Regime comparison — money, strings byte-identical to legacy */}
           {comparison && (
@@ -511,7 +539,7 @@ export default function MyTaxDeclarationsPageV2() {
             {/* 80D */}
             <Panel>
               <div style={{ font: "600 13px/1.3 'Inter', system-ui, sans-serif", color: 'var(--fg)' }}>{sectionLabels.section80D}</div>
-              <p style={{ font: "400 11.5px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', margin: '4px 0 14px' }}>Health insurance premiums</p>
+              <p style={{ font: "400 11.5px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', margin: '4px 0 14px' }}>Health insurance premiums. Counts up to ₹25,000 for self and family, and ₹25,000 for parents (₹50,000 if they are senior citizens).</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
                 {SECTION_80D_KEYS.map(([key, label]) => (
                   <Field key={key} label={label} htmlFor={`d80-${key}`}>
@@ -532,7 +560,7 @@ export default function MyTaxDeclarationsPageV2() {
                 <Field label="80G — Charitable Donations" htmlFor="d-80g">
                   <RupeeInput id="d-80g" value={declarations.section80G || ''} onChange={e => updateDecl('section80G', e.target.value)} />
                 </Field>
-                <Field label="24(b) — Home Loan Interest" htmlFor="d-24b">
+                <Field label="24(b) — Home Loan Interest (max ₹2,00,000)" htmlFor="d-24b">
                   <RupeeInput id="d-24b" value={declarations.section24b || ''} onChange={e => updateDecl('section24b', e.target.value)} />
                 </Field>
               </div>
@@ -574,10 +602,10 @@ export default function MyTaxDeclarationsPageV2() {
               <div style={{ font: "600 13px/1.3 'Inter', system-ui, sans-serif", color: 'var(--fg)', marginBottom: 12 }}>Declaration Summary</div>
               <div style={{ display: 'grid', gap: 8, font: "400 13px/1.4 'Inter', system-ui, sans-serif" }}>
                 {row('Section 80C', `₹${fmt(total80C)}`)}
-                {row('Section 80D', `₹${fmt(total80D)}`)}
+                {row(entered80D > total80D ? 'Section 80D (limit applied)' : 'Section 80D', `₹${fmt(total80D)}`)}
                 {Number(declarations.section80E) > 0 && row('Section 80E', `₹${fmt(declarations.section80E)}`)}
                 {Number(declarations.section80G) > 0 && row('Section 80G', `₹${fmt(declarations.section80G)}`)}
-                {Number(declarations.section24b) > 0 && row('Section 24(b)', `₹${fmt(declarations.section24b)}`)}
+                {Number(declarations.section24b) > 0 && row(Number(declarations.section24b) > total24b ? 'Section 24(b) (limit applied)' : 'Section 24(b)', `₹${fmt(total24b)}`)}
                 {row('Total Deductions', `₹${fmt(totalDeclared)}`, {
                   strong: true, accent: 'var(--brand-ink)',
                   style: { borderTop: '1px solid var(--line-2)', paddingTop: 8 },

@@ -352,6 +352,26 @@ export function getMyPayslips(orgSlug) {
 export function getMyTax(orgSlug) {
   return request('GET', `${orgUrl(orgSlug)}/my-tax`);
 }
+// HR: an employee's uploaded proofs for one financial year (2026-12-02)
+export function getEmployeeTaxProofs(orgSlug, employeeId, fy) {
+  return request('GET', `${orgUrl(orgSlug)}/tax-declarations/${employeeId}/${fy}/proofs`);
+}
+export function downloadEmployeeTaxProof(orgSlug, employeeId, fy, proofId) {
+  return request('GET', `${orgUrl(orgSlug)}/tax-declarations/${employeeId}/${fy}/proofs/${proofId}/download`, { responseType: 'blob' });
+}
+
+/* Statutory limits on a declaration — mirrors the API's helpers/taxDeclarationRules.js,
+ * which is what payroll actually uses. Display only. */
+export const TAX_DECL_LIMITS = { section80C: 150000, section80D: { selfFamily: 25000, parents: 25000, parentsSenior: 50000, parentsCombined: 50000 }, section24b: 200000 };
+export function counted80D(s) {
+  const n = (v) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? x : 0; };
+  const L = TAX_DECL_LIMITS.section80D;
+  const self = n(s?.selfFamily) + n(s?.self);
+  const parents = Math.min(Math.min(n(s?.parents), L.parents) + Math.min(n(s?.parentsSenior), L.parentsSenior), L.parentsCombined);
+  return Math.min(self, L.selfFamily) + parents;
+}
+export const counted24b = (v) => Math.min(Math.max(0, Number(v) || 0), TAX_DECL_LIMITS.section24b);
+
 export function updateMyTaxRegime(orgSlug, regime) {
   return request('PUT', `${orgUrl(orgSlug)}/my-tax/regime`, { body: { regime } });
 }

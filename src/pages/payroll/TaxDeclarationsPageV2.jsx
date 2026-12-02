@@ -6,10 +6,12 @@ import {
   getTaxDeclarations, upsertTaxDeclaration, approveTaxDeclaration, getStatutoryConfigs,
   SECTION_80C_KEYS, SECTION_80D_KEYS, normalize80CItems, normalize80D,
   read80CTotal, read80DTotal,
+  getEmployeeTaxProofs, downloadEmployeeTaxProof, updateStatutoryConfig,
+  getPayrollSettings, updatePayrollSettings, counted80D, counted24b, TAX_DECL_LIMITS,
 } from '../../utils/payrollApi';
 import { useToast } from '../../context/ToastContext';
 import { formatMoney } from '../../utils/formatCurrency';
-import { FileText, X, Search, Save, Loader2, CheckCircle2, Ban, AlertTriangle } from 'lucide-react';
+import { FileText, X, Search, Save, Loader2, CheckCircle2, Ban, AlertTriangle, Download, Paperclip } from 'lucide-react';
 import {
   PageHeader, Panel, Chip, Button, Input, Select, Textarea, Modal, Callout, PageSpinner, EmptyState,
 } from '../../components/ds';
@@ -133,6 +135,54 @@ function AmountRow({ label, value, onChange, onBlur, labelWidth = 160 }) {
   );
 }
 
+/** 2026-12-02: the proofs an employee uploaded, with a download button — HR
+ *  could approve "after checking the proofs" but had no way to open them. */
+function ProofList({ orgSlug, employeeId, fy, showToast }) {
+  const [proofs, setProofs] = useState(null);
+  const [busy, setBusy] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    setProofs(null);
+    getEmployeeTaxProofs(orgSlug, employeeId, fy)
+      .then((r) => { if (!cancelled) setProofs(r.proofs || []); })
+      .catch(() => { if (!cancelled) setProofs([]); });
+    return () => { cancelled = true; };
+  }, [orgSlug, employeeId, fy]);
+  const download = async (pr) => {
+    setBusy(pr._id);
+    try {
+      const blob = await downloadEmployeeTaxProof(orgSlug, employeeId, fy, pr._id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = pr.filename || 'proof'; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) { showToast?.(e?.message || 'Download failed', 'error'); }
+    finally { setBusy(null); }
+  };
+  const small = { font: "400 11.5px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' };
+  return (
+    <div style={{ display: 'grid', gap: 6 }}>
+      <Legend>Proofs uploaded by the employee{proofs ? ` (${proofs.length})` : ''}</Legend>
+      {proofs === null && <div style={small}>Loading…</div>}
+      {proofs && proofs.length === 0 && <div style={small}>None uploaded yet. Employees can upload proofs from 1 January to 15 March.</div>}
+      {(proofs || []).map((pr) => (
+        <div key={pr._id} style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)', borderRadius: 'var(--r-2)', padding: '6px 10px' }}>
+          <Paperclip size={13} style={{ color: 'var(--fg-4)', flexShrink: 0 }} />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ font: "500 12px/1.3 'Inter', system-ui, sans-serif", color: 'var(--fg)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pr.filename}</div>
+            <div style={small}>{({ section80C: '80C', section80D: '80D', section80E: '80E', section80G: '80G', section24b: '24(b)', hra: 'HRA' })[pr.section] || pr.section} · {new Date(pr.uploadedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}{pr.status === 'verified' ? ' · verified' : ''}</div>
+          </div>
+          <Button size="sm" variant="secondary" type="button" onClick={() => download(pr)} disabled={busy === pr._id}
+            iconLeft={busy === pr._id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}>
+            Download
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const REGIME_POLICY_LABEL = { open: 'Employees can change any time', once: 'Employees can change once a year', hr_only: 'Only HR can change it' };
+
 export default function TaxDeclarationsPageV2() {
   const { orgSlug } = usePlatform();
   const { currentCompany } = useCompany();
@@ -155,18 +205,37 @@ export default function TaxDeclarationsPageV2() {
   // Per-row in-flight guard, keyed by employee id, so a double-click cannot
   // fire two approvals and other rows stay usable.
   const [approvingId, setApprovingId] = useState(null);
+  // 2026-12-02: previous-employer figures + regime log live on the statutory
+  // record; the regime policy is a payroll setting of the active company.
+  const [statMap, setStatMap] = useState({});
+  const [prevEmp, setPrevEmp] = useState({ name: '', gross: '', tds: '' });
+  const [policy, setPolicy] = useState({ regimeChangePolicy: 'open', regimeLockFrom: '' });
+  const [savingPolicy, setSavingPolicy] = useState(false);
+
+  const savePolicy = async (next) => {
+    const prev = policy;
+    setPolicy(next); setSavingPolicy(true);
+    try {
+      await updatePayrollSettings(orgSlug, { regimeChangePolicy: next.regimeChangePolicy, regimeLockFrom: next.regimeLockFrom || null });
+      showToast('Regime change rule saved', 'success');
+    } catch (err) { setPolicy(prev); showToast(err.response?.data?.message || err.message || 'Could not save the rule', 'error'); }
+    finally { setSavingPolicy(false); }
+  };
 
   const load = async () => {
     setLoading(true);
     setDeclarations([]);
     setEmployees([]);
     try {
-      const [declRes, empRes] = await Promise.all([
+      const [declRes, empRes, setRes] = await Promise.all([
         getTaxDeclarations(orgSlug, fy),
         getStatutoryConfigs(orgSlug),
+        getPayrollSettings(orgSlug).catch(() => null),
       ]);
       setDeclarations(declRes.declarations || []);
       setEmployees((empRes.data || []).map(d => d.employee));
+      setStatMap(Object.fromEntries((empRes.data || []).map(d => [String(d.employee._id), d.statutory || null])));
+      setPolicy({ regimeChangePolicy: setRes?.settings?.regimeChangePolicy || 'open', regimeLockFrom: setRes?.settings?.regimeLockFrom || '' });
     } catch { showToast('Failed to load', 'error'); }
     finally { setLoading(false); }
   };
@@ -198,6 +267,8 @@ export default function TaxDeclarationsPageV2() {
       // otherwise drop ESS-only fields such as landlord name/PAN).
       _stored: d,
     });
+    const pe = statMap[String(emp._id)]?.previousEmployer;
+    setPrevEmp(pe && pe.financialYear === fy ? { name: pe.name || '', gross: pe.gross || '', tds: pe.tds || '' } : { name: '', gross: '', tds: '' });
     setSelectedEmp(emp);
   };
 
@@ -214,6 +285,16 @@ export default function TaxDeclarationsPageV2() {
         Object.entries(obj || {}).map(([k, v]) => [k, amt(v)])
       );
       const items = mapAmounts(clean.section80C);
+      // Previous employer first, so the TDS recalculation that the declaration
+      // save triggers already counts it. Only sent when it actually changed.
+      const peStored = statMap[String(selectedEmp._id)]?.previousEmployer;
+      const peWas = peStored && peStored.financialYear === fy ? peStored : null;
+      const peNow = { name: String(prevEmp.name || '').trim(), gross: amt(prevEmp.gross), tds: amt(prevEmp.tds) };
+      if (peNow.gross !== (peWas?.gross || 0) || peNow.tds !== (peWas?.tds || 0) || peNow.name !== (peWas?.name || '')) {
+        await updateStatutoryConfig(orgSlug, selectedEmp._id.toString(), {
+          previousEmployer: (peNow.gross || peNow.tds) ? { ...peNow, financialYear: fy } : null,
+        });
+      }
       await upsertTaxDeclaration(orgSlug, selectedEmp._id.toString(), fy, {
         regime: form.regime,
         declarations: {
@@ -290,8 +371,10 @@ export default function TaxDeclarationsPageV2() {
   };
 
   const total80C = form ? Math.min(150000, Object.values(form.section80C).reduce((s, v) => s + (Number(v) || 0), 0)) : 0;
-  const total80D = form ? Object.values(form.section80D).reduce((s, v) => s + (Number(v) || 0), 0) : 0;
-  const totalDecl = form ? total80C + total80D + (Number(form.section80E) || 0) + (Number(form.section80G) || 0) + (Number(form.section24b) || 0) : 0;
+  // What COUNTS after the statutory limits (same rule payroll applies).
+  const total80D = form ? counted80D(form.section80D) : 0;
+  const total24b = form ? counted24b(form.section24b) : 0;
+  const totalDecl = form ? total80C + total80D + (Number(form.section80E) || 0) + (Number(form.section80G) || 0) + total24b : 0;
 
   const confirmedEmployees = employees.filter(e => e.employmentType === 'confirmed' && e.status !== 'separated');
 
@@ -305,10 +388,12 @@ export default function TaxDeclarationsPageV2() {
     // Read defensively: a doc saved by the ESS page carries a scalar 80C, one
     // saved here carries an itemized object. Both resolve.
     const t80c = read80CTotal(d);
-    const t80d = read80DTotal(d);
+    // The amounts that COUNT after the statutory limits — what payroll uses and what HR approves.
+    const has80DItems = d.section80D && typeof d.section80D === 'object' && !Array.isArray(d.section80D);
+    const t80d = has80DItems ? counted80D(d.section80D) : read80DTotal(d);
     const s80e = Number(d.section80E) || 0;
     const s80g = Number(d.section80G) || 0;
-    const s24b = Number(d.section24b) || 0;
+    const s24b = counted24b(d.section24b);
     const tOther = s80e + s80g + s24b;
     return {
       emp, empId, decl,
@@ -385,6 +470,27 @@ export default function TaxDeclarationsPageV2() {
           </div>
         )}
       />
+
+      {/* 2026-12-02: who may change regime from the employee app */}
+      <Panel style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+          <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+            <div style={{ font: "600 13px/1.3 'Inter', system-ui, sans-serif", color: 'var(--fg)' }}>Tax regime changes by employees</div>
+            <div style={{ font: "400 11.5px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', marginTop: 3 }}>
+              Applies to the employee app only. HR can always change a regime here, and every change is recorded.
+            </div>
+          </div>
+          <Select aria-label="Regime change rule" value={policy.regimeChangePolicy} disabled={savingPolicy}
+            onChange={e => savePolicy({ ...policy, regimeChangePolicy: e.target.value })} style={{ width: 250 }}>
+            {Object.entries(REGIME_POLICY_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </Select>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, font: "400 11.5px/1.3 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' }}>
+            No changes from
+            <Input type="date" aria-label="Employees cannot change regime from this date" value={policy.regimeLockFrom || ''} disabled={savingPolicy}
+              onChange={e => savePolicy({ ...policy, regimeLockFrom: e.target.value })} style={{ width: 150 }} />
+          </label>
+        </div>
+      </Panel>
 
       {/* Status filters */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 14 }}>
@@ -535,6 +641,38 @@ export default function TaxDeclarationsPageV2() {
               </div>
             </div>
 
+            {/* Regime log */}
+            {(statMap[String(selectedEmp._id)]?.regimeHistory || []).length > 0 && (
+              <div style={{ display: 'grid', gap: 4 }}>
+                <Legend>Regime changes</Legend>
+                {[...(statMap[String(selectedEmp._id)].regimeHistory)].reverse().slice(0, 5).map((h, i) => (
+                  <div key={i} style={{ font: "400 11.5px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-3)' }}>
+                    {new Date(h.at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · {h.from === 'old' ? 'Old' : 'New'} → {h.to === 'old' ? 'Old' : 'New'} · by {h.source === 'hr' ? `HR (${h.byName || 'admin'})` : 'the employee'}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Previous employer this year */}
+            <div style={{ display: 'grid', gap: 8 }}>
+              <Legend>
+                Previous employer in FY {fy} <span style={{ font: "400 11px/1 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' }}>(from the employee's Form 12B; leave blank if none)</span>
+              </Legend>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <label htmlFor="td-pe-name" style={{ font: "400 11.5px/1.3 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', width: 192, flexShrink: 0 }}>Employer name</label>
+                <Input id="td-pe-name" type="text" value={prevEmp.name} onChange={e => setPrevEmp(p => ({ ...p, name: e.target.value }))} style={{ flex: 1 }} />
+              </div>
+              <AmountRow label="Salary paid by them this year" labelWidth={192} value={prevEmp.gross}
+                onChange={e => setPrevEmp(p => ({ ...p, gross: e.target.value }))} onBlur={e => setPrevEmp(p => ({ ...p, gross: amt(e.target.value) || '' }))} />
+              <AmountRow label="Tax (TDS) they deducted" labelWidth={192} value={prevEmp.tds}
+                onChange={e => setPrevEmp(p => ({ ...p, tds: e.target.value }))} onBlur={e => setPrevEmp(p => ({ ...p, tds: amt(e.target.value) || '' }))} />
+              <div style={{ font: "400 11px/1.4 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' }}>
+                Payroll adds this salary to the year's income and counts this tax as already paid, from the next payroll run.
+              </div>
+            </div>
+
+            <ProofList orgSlug={orgSlug} employeeId={selectedEmp._id.toString()} fy={fy} showToast={showToast} />
+
             {form.regime === 'old' && (
               <>
                 {/* 80C */}
@@ -557,7 +695,9 @@ export default function TaxDeclarationsPageV2() {
 
                 {/* 80D */}
                 <div style={{ display: 'grid', gap: 8 }}>
-                  <Legend>Section 80D (Medical Insurance)</Legend>
+                  <Legend>
+                    Section 80D (Medical Insurance) <span style={{ font: "400 11px/1 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' }}>(counts: self ₹25,000 · parents ₹25,000, or ₹50,000 if senior)</span>
+                  </Legend>
                   {SECTION_80D_KEYS.map(([key, label]) => (
                     <AmountRow key={key} label={label} value={form.section80D[key]}
                       onChange={e => setForm(f => ({ ...f, section80D: { ...f.section80D, [key]: e.target.value } }))}
@@ -568,7 +708,7 @@ export default function TaxDeclarationsPageV2() {
                 {/* Other sections */}
                 <div style={{ display: 'grid', gap: 8 }}>
                   <Legend>Other Deductions</Legend>
-                  {[['section80E', '80E (Education Loan Interest)'], ['section80G', '80G (Donations)'], ['section24b', '24(b) (Home Loan Interest)']].map(([key, label]) => (
+                  {[['section80E', '80E (Education Loan Interest)'], ['section80G', '80G (Donations)'], ['section24b', `24(b) (Home Loan Interest, max ₹${TAX_DECL_LIMITS.section24b.toLocaleString('en-IN')})`]].map(([key, label]) => (
                     <AmountRow key={key} label={label} labelWidth={192} value={form[key]}
                       onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
                       onBlur={e => setForm(f => ({ ...f, [key]: amt(e.target.value) }))} />
@@ -686,6 +826,9 @@ export default function TaxDeclarationsPageV2() {
                 {approvalRow.statusKey === 'approved' && ' Note: proofs already marked verified by the earlier approval stay verified — re-check them manually.'}
               </Callout>
             )}
+
+ 
+            <ProofList orgSlug={orgSlug} employeeId={approvalRow.empId} fy={fy} showToast={showToast} />
 
             <div>
               <label htmlFor="approval-remarks" style={{ display: 'block', font: "400 11px/1.3 'Inter', system-ui, sans-serif", color: 'var(--fg-4)', marginBottom: 5 }}>
