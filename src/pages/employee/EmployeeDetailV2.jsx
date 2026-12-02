@@ -1166,14 +1166,14 @@ export default function EmployeeDetail() {
                   {(() => {
                     const live = (x) => x && !['cancelled', 'refused', 'expired'].includes(x.state);
                     const when = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) : '');
-                    const statusOf = (x) => (!x ? 'Not sent' : x.state === 'signed' ? `Signed ${when(x.signedAt)}` : x.state === 'sent' ? `Awaiting signature · sent ${when(x.sentAt)}` : `Last one ${x.state}`);
+                    const statusOf = (x) => (!x ? 'Not sent' : x.state === 'signed' ? `Signed ${when(x.signedAt)}${x.atHiring ? ' · at hiring' : ''}` : x.state === 'sent' ? `Awaiting signature · sent ${when(x.sentAt)}` : `Last one ${x.state}`);
                     const payroll = ['confirmed', 'intern', 'internal_consultant'].includes(emp.employmentType);
                     // 2026-11-29: once the last working date has passed, the joining
                     // letters (offer, appointment, NDA) leave the menu and the exit
                     // letters take their place.
                     const left = !!emp.lastWorkingDate && String(emp.lastWorkingDate).slice(0, 10) < new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
                     const items = [
-                      !left && payroll && emp.status !== 'inactive' && { key: 'offer', label: 'Full-time Offer', rec: emp.conversionOffer, open: () => setShowFullTimeOffer(true) },
+                      !left && payroll && emp.status !== 'inactive' && { key: 'offer', label: 'Full-time Offer', rec: live(emp.conversionOffer) ? emp.conversionOffer : (emp.hiringOffer || emp.conversionOffer), open: () => setShowFullTimeOffer(true) },
                       !left && emp.employmentType === 'confirmed' && { key: 'apt', label: 'Appointment Letter', rec: emp.appointmentLetter, open: () => setShowAppointmentLetter(true) },
                       !left && payroll && { key: 'nda', label: 'NDA', rec: emp.ndaAgreement, open: () => setShowNda(true) },
                       // 2026-11-29: figures come from the saved salary revision; the screen says so if there is none
