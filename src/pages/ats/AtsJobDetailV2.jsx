@@ -30,7 +30,7 @@ import {
   Briefcase, Users, FileText, Tag, Plus,
   MapPin, UserCheck, Trash2, Archive, ArchiveRestore, MoreHorizontal,
   CheckCircle2, Clock, XCircle, AlertTriangle,
-  Globe, Copy, ExternalLink, Check, Share2, Sparkles, RefreshCw, Search, X,
+  Globe, Copy, ExternalLink, Check, Share2, Sparkles, RefreshCw, Search, X, UserSearch,
 } from 'lucide-react';
 import api from '../../utils/api';
 import DOMPurify from 'dompurify';
@@ -1237,6 +1237,16 @@ export default function AtsJobDetail() {
             {/* Sourcing strings (2026-08-24): job-level action — lives with
                 the other header actions rather than floating mid-page. */}
             <SourcingStrings orgSlug={orgSlug} jobId={jobId} />
+            {/* Sourcing assistant (2026-12-02): conditions, people found outside
+                Rivvra, drafted messages and a fit check — on its own page. */}
+            <button
+              type="button"
+              onClick={() => navigate(orgPath(`/ats/jobs/${jobId}/sourcing`))}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 8, border: '1px solid var(--line-strong, #475569)', background: 'transparent', color: 'var(--fg-2, #cbd5e1)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+              title="Track people you find on LinkedIn or elsewhere for this job, draft messages and check their fit"
+            >
+              <UserSearch size={13} /> Sourcing assistant
+            </button>
             {(isAdmin || isAccountOwner) && !job.archived && (
               <ChangeStatusDropdown
                 currentStatus={statusKey}

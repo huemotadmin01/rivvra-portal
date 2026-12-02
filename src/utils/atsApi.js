@@ -225,6 +225,33 @@ const atsApi = {
     return api.uploadFile(`/api/org/${orgSlug}/ats/ai-preview-resume`, fd);
   },
 
+  // ── Sourcing assistant (2026-12-02) — per-job list of people found outside
+  // Rivvra, with drafted messages and a fit check. Rivvra never acts on
+  // LinkedIn; the recruiter sends every message themselves.
+  getSourcing(orgSlug, jobId) {
+    return api.request(`/api/org/${orgSlug}/ats/jobs/${jobId}/sourcing`);
+  },
+  saveSourcingConditions(orgSlug, jobId, conditions) {
+    return api.request(`/api/org/${orgSlug}/ats/jobs/${jobId}/sourcing/conditions`, { method: 'PUT', body: JSON.stringify(conditions) });
+  },
+  generateSourcingStrings(orgSlug, jobId) {
+    return api.request(`/api/org/${orgSlug}/ats/jobs/${jobId}/sourcing-strings`, { method: 'POST' });
+  },
+  addSourcingProspect(orgSlug, jobId, data) {
+    return api.request(`/api/org/${orgSlug}/ats/jobs/${jobId}/sourcing/prospects`, { method: 'POST', body: JSON.stringify(data) });
+  },
+  updateSourcingProspect(orgSlug, prospectId, data) {
+    return api.request(`/api/org/${orgSlug}/ats/sourcing/prospects/${prospectId}`, { method: 'PUT', body: JSON.stringify(data) });
+  },
+  draftSourcingMessage(orgSlug, prospectId) {
+    return api.request(`/api/org/${orgSlug}/ats/sourcing/prospects/${prospectId}/draft-message`, { method: 'POST' });
+  },
+  assessSourcingProspect(orgSlug, prospectId, file) {
+    const fd = new FormData();
+    if (file) fd.append('file', file);
+    return api.uploadFile(`/api/org/${orgSlug}/ats/sourcing/prospects/${prospectId}/assess`, fd);
+  },
+
   rescoreApplicationAi(orgSlug, id) {
     return api.request(`/api/org/${orgSlug}/ats/applications/${id}/ai-rescore`, { method: 'POST' });
   },

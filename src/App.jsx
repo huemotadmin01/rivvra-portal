@@ -205,6 +205,7 @@ const AtsJobNewV2 = lazy(() => import('./pages/ats/AtsJobNewV2'));
 const AtsCandidateDetailV2 = lazy(() => import('./pages/ats/AtsCandidateDetailV2'));
 const AtsCandidateNewV2 = lazy(() => import('./pages/ats/AtsCandidateNewV2'));
 const AtsApplicationNewV2 = lazy(() => import('./pages/ats/AtsApplicationNewV2'));
+const AtsSourcingAssistantV2 = lazy(() => import('./pages/ats/AtsSourcingAssistantV2'));
 const AtsDashboardV2 = lazy(() => import('./pages/ats/AtsDashboardV2'));
 
 // Lazy-loaded: CRM app pages
@@ -719,6 +720,7 @@ function App() {
                 <Route path="/org/:slug/ats/jobs/new" element={<ErrorBoundary><AtsJobNewV2 /></ErrorBoundary>} />
                 <Route path="/org/:slug/ats/jobs/:jobId" element={<ErrorBoundary><AtsJobDetailV2 /></ErrorBoundary>} />
                 <Route path="/org/:slug/ats/jobs/:jobId/applications/new" element={<ErrorBoundary><AtsApplicationNewV2 /></ErrorBoundary>} />
+                <Route path="/org/:slug/ats/jobs/:jobId/sourcing" element={<ErrorBoundary><AtsSourcingAssistantV2 /></ErrorBoundary>} />
                 <Route path="/org/:slug/ats/candidates" element={<ErrorBoundary><AtsCandidatesV2 /></ErrorBoundary>} />
                 <Route path="/org/:slug/ats/candidates/new" element={<ErrorBoundary><AtsCandidateNewV2 /></ErrorBoundary>} />
                 <Route path="/org/:slug/ats/candidates/:candidateId" element={<ErrorBoundary><AtsCandidateDetailV2 /></ErrorBoundary>} />
