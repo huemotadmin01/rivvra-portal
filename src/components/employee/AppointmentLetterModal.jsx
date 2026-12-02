@@ -82,7 +82,7 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
   const existing = prefillRes?.existing || (kind === 'bond' ? prefillRes?.employmentBond : kind === 'nda' ? prefillRes?.ndaAgreement : prefillRes?.appointmentLetter);
   const alreadySent = existing && !['cancelled', 'refused', 'expired'].includes(existing.state);
   // a consultant NDA never goes out with a blank address or start date (28 of 55 consultants had no address, 2026-12-02)
-  const consultantGaps = isConsultant ? [!p.employee_address && 'residential address', !p.joining_date && 'date of joining', !p.designation && 'designation'].filter(Boolean) : [];
+  const consultantGaps = isConsultant ? [(!p.employee_address || prefillRes?.addressComplete === false) && 'full residential address (street, city)', !p.joining_date && 'date of joining', !p.designation && 'designation'].filter(Boolean) : [];
   const canSend = !loading && !sending && templateId && prefillRes?.hasSalary && consultantGaps.length === 0 && signatoryName.trim() && (kind === 'nda' || signatoryEmail.trim()) && employeeEmail.trim();
 
   const handleSend = async () => {
