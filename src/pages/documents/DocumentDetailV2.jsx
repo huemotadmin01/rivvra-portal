@@ -3,7 +3,7 @@
 // ============================================================================
 // Copied from DocumentDetail.jsx. Every gate is unchanged: fetches still wait
 // on company hydration, Archive stays open to every member while Replace and
-// Delete stay admin-only (matching the backend), the 50 MB client-side cap on
+// Delete stay admin-only (matching the backend), the 10 MB client-side cap on
 // a replacement file still fires before the round-trip, and moving a document
 // between folders still asks first.
 //
@@ -140,13 +140,13 @@ export default function DocumentDetailV2() {
 
   async function handleReplace(file) {
     if (!file) return;
-    // Client-side 50 MB cap matches the server. Without this, large files burn
+    // Client-side 10 MB cap matches the server. Without this, large files burn
     // an entire round-trip + bandwidth only to be rejected. The Huemot
     // migration already saw 2 files (34 MB zip, 15 MB PDF) refused — surface
     // this synchronously.
-    const MAX_BYTES = 50 * 1024 * 1024;
+    const MAX_BYTES = 10 * 1024 * 1024;
     if (file.size > MAX_BYTES) {
-      toast({ title: 'File too large', description: `Max 50 MB. This file is ${(file.size / 1024 / 1024).toFixed(1)} MB.`, variant: 'error' });
+      toast({ title: 'File too large', description: `Max 10 MB. This file is ${(file.size / 1024 / 1024).toFixed(1)} MB.`, variant: 'error' });
       // Clear the input so re-picking the same file re-fires onChange.
       if (replaceFileInput.current) replaceFileInput.current.value = '';
       return;

@@ -17,7 +17,7 @@ const ALLOWED_MIME = new Set([
   'text/csv', 'text/plain',
   'application/zip', 'application/x-zip-compressed',
 ]);
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = 10 * 1024 * 1024; // the storage account's per-file limit (2026-12-02)
 
 export default function UploadDocumentModal({ folders, tags, defaultFolderId, onClose, onUploaded }) {
   const { orgSlug } = useOrg();
@@ -39,7 +39,7 @@ export default function UploadDocumentModal({ folders, tags, defaultFolderId, on
       return;
     }
     if (f.size > MAX_BYTES) {
-      toast({ title: 'File too large', description: `Max ${MAX_BYTES / 1024 / 1024} MB`, variant: 'error' });
+      toast({ title: 'File too large', description: `This file is ${(f.size / 1024 / 1024).toFixed(1)} MB. The maximum is ${MAX_BYTES / 1024 / 1024} MB per file. Please compress it or split it into smaller files.`, variant: 'error' });
       return;
     }
     setFile(f);
@@ -83,7 +83,7 @@ export default function UploadDocumentModal({ folders, tags, defaultFolderId, on
         </div>
         <div className="px-5 py-4 space-y-4">
           <div>
-            <label className="block text-sm text-dark-300 mb-1.5">File <span className="text-dark-500">(max 50 MB)</span></label>
+            <label className="block text-sm text-dark-300 mb-1.5">File <span className="text-dark-500">(max 10 MB)</span></label>
             <label className="flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 border-dashed border-dark-700 hover:border-rivvra-500/50 cursor-pointer text-sm text-dark-300">
               <Upload className="w-4 h-4" />
               {file ? <span className="text-dark-100">{file.name} <span className="text-dark-500">({Math.round(file.size / 1024)} KB)</span></span> : <span>Choose a file…</span>}
