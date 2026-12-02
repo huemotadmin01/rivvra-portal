@@ -1179,6 +1179,22 @@ export default function EmployeeDetail() {
                       // 2026-11-29: figures come from the saved salary revision; the screen says so if there is none
                       !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'inc', label: 'Increment Letter', rec: emp.incrementLetter, open: () => setExitLetterType('increment') },
                       !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'dep', label: 'Dual Employment Policy', rec: emp.dualEmploymentPolicy, open: () => setExitLetterType('dualpolicy') },
+                      // 2026-12-02: client-placed consultants — the Independent Contractor Agreement is signed
+                      // on the hiring application, so this line only reports it and opens the signed copy.
+                      emp.employmentType === 'external_consultant' && {
+                        key: 'ica', title: 'Contractor Agreement', rec: emp.hiringAgreement,
+                        status: !emp.hiringAgreement ? 'Not on file · it is signed on the ATS application'
+                          : emp.hiringAgreement.state === 'on_file' ? 'On file · signed before Rivvra'
+                          : null,
+                        tone: emp.hiringAgreement?.state === 'on_file' ? 'ok' : null,
+                        open: () => {
+                          const h = emp.hiringAgreement;
+                          if (h?.envelopeId) navigate(orgPath(`/sign/requests/${h.envelopeId}`));
+                          else if (h?.state === 'on_file') showToast('The signed copy is under “Documents Shared with Employee” on this page.', 'success');
+                          else if (emp.hiringApplicationId) navigate(orgPath(`/ats/applications/${emp.hiringApplicationId}`));
+                          else showToast('No hiring application is linked to this record. The agreement is sent from the person’s ATS application.', 'error');
+                        },
+                      },
                       // 2026-12-02: Employment Bond (full-time staff; Director signs, then the employee)
                       !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'bond', label: 'Employment Bond', rec: emp.employmentBond, open: () => setShowBond(true) },
                       ...(() => {
@@ -1214,9 +1230,9 @@ export default function EmployeeDetail() {
                                   onClick={() => { setShowLettersMenu(false); it.open(); }}
                                   className="w-full text-left px-3 py-2 rounded-lg hover:bg-dark-700 transition-colors"
                                 >
-                                  <div className="text-sm text-white">{live(it.rec) ? 'Re-send' : 'Send'} {it.label}</div>
-                                  <div className={`text-[11px] mt-0.5 ${it.rec?.state === 'signed' ? 'text-emerald-400' : live(it.rec) ? 'text-amber-400' : 'text-dark-400'}`}>
-                                    {statusOf(it.rec)}{it.rec?.refNo ? ` · ${it.rec.refNo}` : ''}
+                                  <div className="text-sm text-white">{it.title || `${live(it.rec) ? 'Re-send' : 'Send'} ${it.label}`}</div>
+                                  <div className={`text-[11px] mt-0.5 ${it.rec?.state === 'signed' || it.tone === 'ok' ? 'text-emerald-400' : it.status ? 'text-dark-400' : live(it.rec) ? 'text-amber-400' : 'text-dark-400'}`}>
+                                    {it.status || statusOf(it.rec)}{it.rec?.refNo ? ` · ${it.rec.refNo}` : ''}
                                   </div>
                                 </button>
                               ))}
