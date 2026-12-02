@@ -60,6 +60,9 @@ export default function SignRequestWidgetV2({
   modalTitle = 'Send for Signature',
   // 2026-10-12: bump to refetch after an envelope is created elsewhere on the page
   refreshKey = null,
+  // 2026-12-02: read-only extra sources shown in the same list (the employee page
+  // adds the hiring application so the signed offer / rate confirmation show too).
+  alsoLinked = [],
 }) {
   const navigate = useNavigate();
   const { orgPath } = usePlatform();
@@ -89,6 +92,27 @@ export default function SignRequestWidgetV2({
       setLoading(false);
     })();
   }, [orgSlug, linkedModel, linkedId, refreshKey]);
+
+  const alsoKey = (alsoLinked || []).map((a) => `${a.linkedModel}:${a.linkedId}`).join('|');
+  const [extraRequests, setExtraRequests] = useState([]);
+  useEffect(() => {
+    if (!orgSlug || !alsoKey) { setExtraRequests([]); return undefined; }
+    let cancelled = false;
+    (async () => {
+      const out = [];
+      for (const a of alsoLinked) {
+        try {
+          const res = await signApi.listRequests(orgSlug, { linkedModel: a.linkedModel, linkedId: a.linkedId });
+          for (const r of res?.requests || []) out.push({ ...r, _tag: a.tag || '' });
+        } catch { /* the main list still shows */ }
+      }
+      if (!cancelled) setExtraRequests(out);
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orgSlug, alsoKey, refreshKey]);
+  const shownRequests = [...requests, ...extraRequests.filter((x) => !requests.some((r) => r._id === x._id))]
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
   const openModal = async () => {
     setShowModal(true);
@@ -165,13 +189,13 @@ export default function SignRequestWidgetV2({
     >
       {loading ? (
         <div style={{ display: 'grid', placeItems: 'center', padding: 16 }}><Spinner size={16} /></div>
-      ) : requests.length === 0 ? (
+      ) : shownRequests.length === 0 ? (
         <p style={{ font: `450 12px/1.5 ${FONT}`, color: 'var(--fg-3)', textAlign: 'center', padding: '16px 0' }}>
           No signature requests yet.
         </p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {requests.map((req) => (
+          {shownRequests.map((req) => (
             <button
               key={req._id}
               type="button"
@@ -201,7 +225,7 @@ export default function SignRequestWidgetV2({
                 display: 'block', font: `450 11px/1.5 ${FONT}`, color: 'var(--fg-3)',
                 marginTop: 4, paddingLeft: 22,
               }}>
-                {req.signers?.length || 0} signer(s) &middot; {new Date(req.createdAt).toLocaleDateString()}
+                {req.signers?.length || 0} signer(s) &middot; {new Date(req.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}{req._tag ? ` · ${req._tag}` : ''}
               </span>
             </button>
           ))}

@@ -12,9 +12,10 @@ import { FolderUp, FileText, Loader2, Upload, Trash2, Download, CheckCircle2, Ey
 import employeeApi from '../../utils/employeeApi';
 
 const DISTRIBUTION_BADGE = {
-  downloaded: { label: 'Downloaded', cls: 'bg-emerald-500/15 text-emerald-300', icon: CheckCircle2 },
-  viewed: { label: 'Viewed', cls: 'bg-blue-500/15 text-blue-300', icon: Eye },
-  sent: { label: 'Sent', cls: 'bg-dark-700 text-dark-300', icon: Send },
+  downloaded: { label: 'Downloaded by employee', cls: 'bg-emerald-500/15 text-emerald-300', icon: CheckCircle2 },
+  viewed: { label: 'Viewed by employee', cls: 'bg-blue-500/15 text-blue-300', icon: Eye },
+  // 2026-12-02: 'Sent' read as a signature status; it only means the employee has not opened their copy yet
+  sent: { label: 'Shared · not opened', cls: 'bg-dark-700 text-dark-300', icon: Send },
 };
 
 function formatBytes(bytes) {
@@ -196,6 +197,11 @@ export default function ReleaseDocumentsPanel({ orgSlug, employeeId, showToast }
                   </div>
                   <span className="text-[11px] text-dark-500">{d.fileName} {d.size ? `· ${formatBytes(d.size)}` : ''}</span>
                 </div>
+                {d.signed && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium flex-shrink-0 bg-emerald-500/15 text-emerald-300" title="Signed copy filed by Rivvra Sign">
+                    <CheckCircle2 size={11} /> Signed{d.signedAt ? ` ${new Date(d.signedAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}` : ''}
+                  </span>
+                )}
                 <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium flex-shrink-0 ${badge.cls}`} title={d.firstDownloadedAt ? `Downloaded ${new Date(d.firstDownloadedAt).toLocaleString()}` : d.firstViewedAt ? `Viewed ${new Date(d.firstViewedAt).toLocaleString()}` : (d.notifiedAt ? `Notified ${new Date(d.notifiedAt).toLocaleString()}` : 'Not notified')}>
                   <BadgeIcon size={11} /> {badge.label}
                 </span>

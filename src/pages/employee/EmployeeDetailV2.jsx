@@ -219,6 +219,7 @@ export default function EmployeeDetail() {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showLaunchPlanModal, setShowLaunchPlanModal] = useState(false);
   const [showAppointmentLetter, setShowAppointmentLetter] = useState(false); // 2026-10-12
+  const [showBond, setShowBond] = useState(false); // 2026-12-02 employment bond
   const [showNda, setShowNda] = useState(false); // 2026-10-12 employee NDA
   const [showFullTimeOffer, setShowFullTimeOffer] = useState(false); // 2026-11-13 intern/consultant → full-time
   const [showLettersMenu, setShowLettersMenu] = useState(false); // 2026-11-13 Letters menu
@@ -1178,6 +1179,8 @@ export default function EmployeeDetail() {
                       // 2026-11-29: figures come from the saved salary revision; the screen says so if there is none
                       !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'inc', label: 'Increment Letter', rec: emp.incrementLetter, open: () => setExitLetterType('increment') },
                       !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'dep', label: 'Dual Employment Policy', rec: emp.dualEmploymentPolicy, open: () => setExitLetterType('dualpolicy') },
+                      // 2026-12-02: Employment Bond (full-time staff; Director signs, then the employee)
+                      !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'bond', label: 'Employment Bond', rec: emp.employmentBond, open: () => setShowBond(true) },
                       ...(() => {
                         if (!left) return [];
                         if (emp.employmentType === 'intern') return [{ key: 'int', label: 'Internship Certificate', rec: emp.internshipCertificate, open: () => setExitLetterType('internship') }];
@@ -2121,7 +2124,8 @@ export default function EmployeeDetail() {
           linkedModel="employee"
           linkedId={employeeId}
           prefillData={{ name: emp?.name || '', email: emp?.email || '', phone: emp?.phone || emp?.mobile || '' }}
-          refreshKey={`${emp?.appointmentLetter?.envelopeId || ''}|${emp?.ndaAgreement?.envelopeId || ''}`}
+          alsoLinked={emp?.atsApplicationId ? [{ linkedModel: 'ats_application', linkedId: String(emp.atsApplicationId), tag: 'From hiring' }] : []}
+          refreshKey={`${emp?.appointmentLetter?.envelopeId || ''}|${emp?.ndaAgreement?.envelopeId || ''}|${emp?.employmentBond?.envelopeId || ''}|${emp?.conversionOffer?.envelopeId || ''}|${emp?.incrementLetter?.envelopeId || ''}|${emp?.dualEmploymentPolicy?.envelopeId || ''}`}
         />
       </div>
 
@@ -2685,6 +2689,14 @@ export default function EmployeeDetail() {
         orgSlug={currentOrg?.slug}
         employee={emp}
         onSent={(msg) => { setShowNda(false); if (msg) showToast(msg, 'success'); if (currentOrg?.slug && employee?._id) employeeApi.get(currentOrg.slug, employee._id).then((r) => { if (r?.success && r.employee) setEmployee(r.employee); }).catch(() => {}); }}
+      />
+      <AppointmentLetterModal
+        kind="bond"
+        show={showBond}
+        onClose={() => setShowBond(false)}
+        orgSlug={currentOrg?.slug}
+        employee={emp}
+        onSent={(msg) => { setShowBond(false); if (msg) showToast(msg, 'success'); if (currentOrg?.slug && employee?._id) employeeApi.get(currentOrg.slug, employee._id).then((r) => { if (r?.success && r.employee) setEmployee(r.employee); }).catch(() => {}); }}
       />
       <ExitLetterModal
         show={!!exitLetterType}

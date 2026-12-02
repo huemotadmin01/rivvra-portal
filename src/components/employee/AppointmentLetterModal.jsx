@@ -17,6 +17,8 @@ import signApi from '../../utils/signApi';
 const KINDS = {
   appointment: { title: 'Send appointment letter', sub: 'Rendered from this employee’s record and current salary. Director signs first, then the employee.', templateRe: /appointment\s*letter/i, excludeRe: /intern/i, flag: 'dynamicAppointment', subtype: 'appointment_letter', reference: (n) => `Appointment Letter — ${n}`, subject: (n) => `Appointment Letter — ${n} · Huemot Technology Private Limited`, message: (f) => `Hi ${f},<br><br>Please review and sign your appointment letter. It sets out the terms of your employment with Huemot Technology Private Limited, including Annexure A (compensation breakup). Reach out to HR if anything needs correcting before you sign.`, noTemplate: 'No Sign template named “Appointment Letter” is active.' },
   nda: { title: 'Send confidentiality agreement (NDA)', sub: 'Employee Confidentiality, IP & Client Protection Agreement, prefilled from this employee’s record. Issued in the Director’s name; only the employee signs.', templateRe: /confidentiality|non-disclosure|\bNDA\b/i, excludeRe: /vendor|client|msa/i, flag: 'letterType', subtype: 'nda', reference: (n) => `NDA — ${n}`, subject: (n) => `Confidentiality Agreement — ${n} · Huemot Technology Private Limited`, message: (f) => `Hi ${f},<br><br>Please review and sign the Employee Confidentiality, Intellectual Property & Client Protection Agreement. It records the confidentiality and client-protection obligations that apply during and after your time with Huemot Technology Private Limited. Reach out to HR with any question before you sign.`, noTemplate: 'No Sign template for the Employee NDA is active.' },
+  // 2026-12-02: Employment Bond — static Sign template, prefilled; Director signs first, then the employee.
+  bond: { title: 'Send employment bond', sub: 'One-year service commitment letter, prefilled from this employee’s record. Director signs first, then the employee.', templateRe: /employment\s*bond/i, excludeRe: /intern/i, subtype: 'employment_bond', reference: (n) => `Employment Bond — ${n}`, subject: (n) => `Employment Bond — ${n} · Huemot Technology Private Limited`, message: (f) => `Hi ${f},<br><br>Please review and sign the Employment Bond letter. It sets out your one-year service commitment with Huemot Technology Private Limited and the condition that applies if you leave before it ends. Reach out to HR with any question before you sign.`, noTemplate: 'No active Sign template named “Employment Bond” was found.', sentMsg: 'Employment bond sent for signature', noun: 'An employment bond' },
 };
 
 export default function AppointmentLetterModal({ show, onClose, orgSlug, employee, onSent, kind = 'appointment' }) {
@@ -41,7 +43,7 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
       employeeApi.getLetterPrefill(orgSlug, employee._id, kind),
     ]).then(([tplRes, pr]) => {
       if (cancelled) return;
-      const tpls = (tplRes?.templates || []).filter((t) => (kind === 'nda' ? String(t.letterType || '').toUpperCase() === 'NDA' : t.dynamicAppointment === true) || (K.templateRe.test(t?.name || '') && !K.excludeRe.test(t?.name || '')));
+      const tpls = (tplRes?.templates || []).filter((t) => (kind === 'bond' ? false : kind === 'nda' ? String(t.letterType || '').toUpperCase() === 'NDA' : t.dynamicAppointment === true) || (K.templateRe.test(t?.name || '') && !K.excludeRe.test(t?.name || '')));
       setTemplates(tpls);
       setTemplateId(tpls[0] ? String(tpls[0]._id) : '');
       if (!pr?.success) throw new Error(pr?.error || 'Could not build the letter');
@@ -58,7 +60,7 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
   if (!show) return null;
   const p = prefillRes?.prefill || {};
   const terms = prefillRes?.terms || {};
-  const existing = prefillRes?.existing || (kind === 'nda' ? prefillRes?.ndaAgreement : prefillRes?.appointmentLetter);
+  const existing = prefillRes?.existing || (kind === 'bond' ? prefillRes?.employmentBond : kind === 'nda' ? prefillRes?.ndaAgreement : prefillRes?.appointmentLetter);
   const alreadySent = existing && !['cancelled', 'refused', 'expired'].includes(existing.state);
   const canSend = !loading && !sending && templateId && prefillRes?.hasSalary && signatoryName.trim() && (kind === 'nda' || signatoryEmail.trim()) && employeeEmail.trim();
 
@@ -89,7 +91,7 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
         prefill: pr.prefill,
       });
       if (res?.success === false) throw new Error(res.error || 'Send failed');
-      onSent?.(kind === 'nda' ? 'NDA sent for signature' : 'Appointment letter sent for signature');
+      onSent?.(K.sentMsg || (kind === 'nda' ? 'NDA sent for signature' : 'Appointment letter sent for signature'));
       onClose?.();
     } catch (e) {
       setError(e?.message || 'Failed to send');
@@ -121,7 +123,13 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
               {alreadySent && (
                 <div className="flex items-start gap-2 text-sm text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-3">
                   <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-                  <div>{kind === 'nda' ? 'An NDA' : 'An appointment letter'} {existing.refNo ? <span className="font-mono">{existing.refNo}</span> : null} was already sent on {new Date(existing.sentAt).toLocaleDateString('en-GB')} ({existing.state}). Sending again issues a new document with a new reference number.</div>
+                  <div>{K.noun || (kind === 'nda' ? 'An NDA' : 'An appointment letter')} {existing.refNo ? <span className="font-mono">{existing.refNo}</span> : null} was already sent on {new Date(existing.sentAt).toLocaleDateString('en-GB')} ({existing.state}). Sending again issues a new document with a new reference number.</div>
+                </div>
+              )}
+              {kind === 'bond' && !prefillRes.hasSalary && (
+                <div className="flex items-start gap-2 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                  <div>This employee has no date of joining on the record. Add it first — the commitment period is counted from it.</div>
                 </div>
               )}
               {kind === 'appointment' && !prefillRes.hasSalary && (
@@ -146,10 +154,16 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
                 <div className="text-xs font-medium text-dark-300 mb-1">What the letter will say</div>
                 <Row k="Employee" v={p.employee_full_name} />
                 <Row k="Designation" v={p.designation} />
-                <Row k="Department" v={p.department} />
+                {kind !== 'bond' && <Row k="Department" v={p.department} />}
                 <Row k="Date of joining" v={p.joining_date} />
-                {kind !== 'nda' && <Row k="Work location" v={p.work_location} />}
-                {kind === 'nda' ? (
+                {kind === 'appointment' && <Row k="Work location" v={p.work_location} />}
+                {kind === 'bond' ? (
+                  <>
+                    <Row k="Commitment ends" v={p.commitment_end_date} />
+                    <Row k="Date of issue" v={p.date_of_issue} />
+                    <p className="text-[11px] text-dark-500 pt-1">The commitment is one year from the date of joining (for someone moved to full-time, the full-time start date) and ends the day before the first anniversary. The wording, including the early-exit condition, is the fixed text of the Sign template.</p>
+                  </>
+                ) : kind === 'nda' ? (
                   <>
                     <Row k="Employee ID" v={p.employee_id} />
                     <Row k="Residential address" v={p.employee_address} />
