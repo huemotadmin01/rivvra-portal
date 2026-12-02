@@ -22,7 +22,18 @@ const KINDS = {
 };
 
 export default function AppointmentLetterModal({ show, onClose, orgSlug, employee, onSent, kind = 'appointment' }) {
-  const K = KINDS[kind] || KINDS.appointment;
+  // 2026-12-02: a client-placed consultant signs the consultant version of the NDA
+  // (Sign template letterType CNDA, one per company), not the employee one.
+  const isConsultant = kind === 'nda' && employee?.employmentType === 'external_consultant';
+  const K = isConsultant ? {
+    ...KINDS.nda,
+    title: 'Send consultant confidentiality agreement (NDA)',
+    sub: 'Consultant Confidentiality, IP & Client Protection Agreement, prefilled from this record. It adds to the Contractor Agreement. Issued in the company’s name; only the consultant signs.',
+    subject: (n, co) => `Confidentiality Agreement — ${n} · ${co}`,
+    message: (f, co) => `Hi ${f},<br><br>Please review and sign the Consultant Confidentiality, Intellectual Property & Client Protection Agreement. It records the confidentiality and client-protection obligations that apply during and after your engagement with ${co}, and it adds to your Contractor Agreement. Reach out to us with any question before you sign.`,
+    noTemplate: 'No active Sign template for the Consultant NDA was found for this company.',
+    noun: 'A consultant NDA',
+  } : (KINDS[kind] || KINDS.appointment);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [templates, setTemplates] = useState([]);
@@ -43,7 +54,15 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
       employeeApi.getLetterPrefill(orgSlug, employee._id, kind),
     ]).then(([tplRes, pr]) => {
       if (cancelled) return;
-      const tpls = (tplRes?.templates || []).filter((t) => (kind === 'bond' ? false : kind === 'nda' ? String(t.letterType || '').toUpperCase() === 'NDA' : t.dynamicAppointment === true) || (K.templateRe.test(t?.name || '') && !K.excludeRe.test(t?.name || '')));
+      const lt = (t) => String(t?.letterType || '').toUpperCase();
+      const byName = (t) => K.templateRe.test(t?.name || '') && !K.excludeRe.test(t?.name || '');
+      const tpls = (tplRes?.templates || []).filter((t) => {
+        if (isConsultant) return lt(t) === 'CNDA';
+        if (lt(t) === 'CNDA') return false; // the consultant NDA never shows for staff letters
+        if (kind === 'bond') return byName(t);
+        if (kind === 'nda') return lt(t) === 'NDA' || byName(t);
+        return t.dynamicAppointment === true || byName(t);
+      });
       setTemplates(tpls);
       setTemplateId(tpls[0] ? String(tpls[0]._id) : '');
       if (!pr?.success) throw new Error(pr?.error || 'Could not build the letter');
@@ -62,7 +81,9 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
   const terms = prefillRes?.terms || {};
   const existing = prefillRes?.existing || (kind === 'bond' ? prefillRes?.employmentBond : kind === 'nda' ? prefillRes?.ndaAgreement : prefillRes?.appointmentLetter);
   const alreadySent = existing && !['cancelled', 'refused', 'expired'].includes(existing.state);
-  const canSend = !loading && !sending && templateId && prefillRes?.hasSalary && signatoryName.trim() && (kind === 'nda' || signatoryEmail.trim()) && employeeEmail.trim();
+  // a consultant NDA never goes out with a blank address or start date (28 of 55 consultants had no address, 2026-12-02)
+  const consultantGaps = isConsultant ? [!p.employee_address && 'residential address', !p.joining_date && 'date of joining', !p.designation && 'designation'].filter(Boolean) : [];
+  const canSend = !loading && !sending && templateId && prefillRes?.hasSalary && consultantGaps.length === 0 && signatoryName.trim() && (kind === 'nda' || signatoryEmail.trim()) && employeeEmail.trim();
 
   const handleSend = async () => {
     setError('');
@@ -75,8 +96,8 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
       const res = await signApi.createRequest(orgSlug, {
         templateId,
         reference: K.reference(name),
-        subject: K.subject(name),
-        message: K.message(name.split(' ')[0]),
+        subject: K.subject(name, pr.companyName || 'Huemot'),
+        message: K.message(name.split(' ')[0], pr.companyName || 'Huemot'),
         // 2026-10-13: the NDA is signed by the employee only — the company
         // side is a printed issuance line, so the Director is not a signer.
         signers: kind === 'nda'
@@ -126,6 +147,12 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
                   <div>{K.noun || (kind === 'nda' ? 'An NDA' : 'An appointment letter')} {existing.refNo ? <span className="font-mono">{existing.refNo}</span> : null} was already sent on {new Date(existing.sentAt).toLocaleDateString('en-GB')} ({existing.state}). Sending again issues a new document with a new reference number.</div>
                 </div>
               )}
+              {consultantGaps.length > 0 && (
+                <div className="flex items-start gap-2 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+                  <div>This record has no {consultantGaps.join(' or ')}. Add it on this page first — the agreement prints it, and it cannot be sent with a blank.</div>
+                </div>
+              )}
               {kind === 'bond' && !prefillRes.hasSalary && (
                 <div className="flex items-start gap-2 text-sm text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">
                   <AlertTriangle size={16} className="mt-0.5 shrink-0" />
@@ -152,10 +179,10 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
 
               <div className="rounded-xl border border-dark-700 bg-dark-800/30 p-3 space-y-1.5">
                 <div className="text-xs font-medium text-dark-300 mb-1">What the letter will say</div>
-                <Row k="Employee" v={p.employee_full_name} />
-                <Row k="Designation" v={p.designation} />
-                {kind !== 'bond' && <Row k="Department" v={p.department} />}
-                <Row k="Date of joining" v={p.joining_date} />
+                <Row k={isConsultant ? 'Consultant' : 'Employee'} v={p.employee_full_name} />
+                <Row k={isConsultant ? 'Engaged as' : 'Designation'} v={p.designation} />
+                {kind !== 'bond' && !isConsultant && <Row k="Department" v={p.department} />}
+                <Row k={isConsultant ? 'Engagement began' : 'Date of joining'} v={p.joining_date} />
                 {kind === 'appointment' && <Row k="Work location" v={p.work_location} />}
                 {kind === 'bond' ? (
                   <>
@@ -165,9 +192,9 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
                   </>
                 ) : kind === 'nda' ? (
                   <>
-                    <Row k="Employee ID" v={p.employee_id} />
+                    <Row k={isConsultant ? 'Consultant ID' : 'Employee ID'} v={p.employee_id} />
                     <Row k="Residential address" v={p.employee_address} />
-                    <Row k="Registered office" v={p.registered_office} />
+                    {isConsultant ? <Row k="Company" v={prefillRes.companyName} /> : <Row k="Registered office" v={p.registered_office} />}
                     <Row k="Effective date" v={p.effective_date} />
                     <p className="text-[11px] text-dark-500 pt-1">Address comes from the employee record (permanent address first, else current). Fix it on the Address panel before sending if it is blank or stale.</p>
                   </>
@@ -200,7 +227,7 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
                 )}
               </div>
               <div>
-                <label className="text-xs font-medium text-dark-300 mb-1 block">Employee signs at</label>
+                <label className="text-xs font-medium text-dark-300 mb-1 block">{isConsultant ? 'Consultant signs at' : 'Employee signs at'}</label>
                 <input type="email" value={employeeEmail} onChange={(e) => setEmployeeEmail(e.target.value)} className="w-full px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white" />
                 {prefillRes.employee?.privateEmail && prefillRes.employee.privateEmail !== employeeEmail && (
                   <button type="button" onClick={() => setEmployeeEmail(prefillRes.employee.privateEmail)} className="text-[11px] text-blue-300 hover:text-blue-200 mt-1">Use personal email {prefillRes.employee.privateEmail}</button>

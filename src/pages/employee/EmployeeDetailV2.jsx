@@ -1181,6 +1181,8 @@ export default function EmployeeDetail() {
                       !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'dep', label: 'Dual Employment Policy', rec: emp.dualEmploymentPolicy, open: () => setExitLetterType('dualpolicy') },
                       // 2026-12-02: client-placed consultants — the Independent Contractor Agreement is signed
                       // on the hiring application, so this line only reports it and opens the signed copy.
+                      // 2026-12-02: consultant version of the NDA (adds to the Contractor Agreement)
+                      !left && emp.employmentType === 'external_consultant' && { key: 'cnda', label: 'NDA', rec: emp.ndaAgreement, open: () => setShowNda(true) },
                       emp.employmentType === 'external_consultant' && {
                         key: 'ica', title: 'Contractor Agreement', rec: emp.hiringAgreement,
                         status: !emp.hiringAgreement ? 'Not on file · it is signed on the ATS application'
