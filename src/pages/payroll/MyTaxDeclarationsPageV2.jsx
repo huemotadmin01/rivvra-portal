@@ -682,8 +682,8 @@ export default function MyTaxDeclarationsPageV2() {
           </Panel>
         )}
 
-        {/* ── Save ── */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+        {/* ── Save ── (bottom space keeps the button clear of the floating Ask Rivvra button) */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, paddingBottom: 64 }}>
           <Button onClick={handleSave} disabled={saving || isApproved} iconLeft={<Save size={15} />}>
             {saving ? 'Saving...' : 'Save Declarations'}
           </Button>
