@@ -90,13 +90,18 @@ export default function MyTaxReportPageV2() {
   async function handleSwitchRegime(newRegime) {
     // In-flight guard — a double-click fired two PUTs plus two report reloads.
     if (switchingRegime) return;
+    // 2026-12-02: same warning as the Declarations page — the switch applies from the next payroll.
+    if (!window.confirm(newRegime === 'old'
+      ? 'Switch to the Old Regime?\n\nYour TDS will be recalculated from the next payroll. Tax is worked out on the declarations you have saved, so check them on the Declarations page. The change is recorded.'
+      : 'Switch to the New Regime?\n\nYour declared deductions will stop counting and your TDS will be recalculated from the next payroll. The change is recorded.')) return;
     setSwitchingRegime(true);
     try {
       await updateMyTaxRegime(orgSlug, newRegime);
       showToast(`Switched to ${newRegime === 'old' ? 'Old' : 'New'} Regime`);
       await loadReport();
     } catch (err) {
-      showToast('Failed to switch regime', 'error');
+      // show the real reason (company rule, approved declaration) instead of a generic failure
+      showToast(err?.response?.data?.message || err?.message || 'Failed to switch regime', 'error');
     } finally {
       setSwitchingRegime(false);
     }
