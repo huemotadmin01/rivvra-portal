@@ -62,8 +62,8 @@ export default function PolicyReaderModalV2({ policy, orgSlug, onAcknowledge, on
     let cancelled = false;
     (async () => {
       try {
-        const pdfjsLib = await import('pdfjs-dist');
-        const { default: workerUrl } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+        const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+        const { default: workerUrl } = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
         pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
         let data = pdfDataRef.current;
         if (!data) {

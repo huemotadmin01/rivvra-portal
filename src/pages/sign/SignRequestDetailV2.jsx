@@ -6,11 +6,11 @@ import { usePlatform } from '../../context/PlatformContext';
 import { useToast } from '../../context/ToastContext';
 import signApi from '../../utils/signApi';
 import { API_BASE_URL } from '../../utils/config';
-import * as pdfjsLib from 'pdfjs-dist';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 // Bundle the pdfjs worker locally. The previous jsDelivr `.mjs` URL required
 // Safari ≥16.4 module-worker support; older Safari silently fell back to a
 // deadlocking fake worker and the document spinner ran forever.
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { usePageTitle } from '../../hooks/usePageTitle';
 import useCompanyScoped404 from '../../hooks/useCompanyScoped404';
 import {

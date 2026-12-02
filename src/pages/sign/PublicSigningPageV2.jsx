@@ -71,10 +71,10 @@
 
 import { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
-import * as pdfjsLib from 'pdfjs-dist';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 // Bundle the pdfjs worker locally — see SignRequestDetail.jsx for the Safari
 // module-worker story this replaces.
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import SignatureCanvas from 'react-signature-canvas';
 import signApi from '../../utils/signApi';
 import { todayStr } from '../../utils/dateUtils';
