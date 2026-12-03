@@ -56,6 +56,7 @@ import {
 import InviteEmployeeModal from '../../components/employee/InviteEmployeeModal';
 import LaunchPlanModal from '../../components/employee/LaunchPlanModal';
 import AppointmentLetterModal from '../../components/employee/AppointmentLetterModal';
+import ConsultantAgreementModal from '../../components/employee/ConsultantAgreementModal';
 import FullTimeOfferModal from '../../components/employee/FullTimeOfferModal';
 import ExitLetterModal from '../../components/employee/ExitLetterModal';
 import PlanProgress from '../../components/employee/PlanProgress';
@@ -219,6 +220,7 @@ export default function EmployeeDetail() {
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [showLaunchPlanModal, setShowLaunchPlanModal] = useState(false);
   const [showAppointmentLetter, setShowAppointmentLetter] = useState(false); // 2026-10-12
+  const [showConsultantAgreement, setShowConsultantAgreement] = useState(false); // 2026-12-03 engagement letter / contractor agreement re-issue
   const [showBond, setShowBond] = useState(false); // 2026-12-02 employment bond
   const [showNda, setShowNda] = useState(false); // 2026-10-12 employee NDA
   const [showFullTimeOffer, setShowFullTimeOffer] = useState(false); // 2026-11-13 intern/consultant → full-time
@@ -1183,19 +1185,20 @@ export default function EmployeeDetail() {
                       // on the hiring application, so this line only reports it and opens the signed copy.
                       // 2026-12-02: consultant version of the NDA (adds to the Contractor Agreement)
                       !left && emp.employmentType === 'external_consultant' && { key: 'cnda', label: 'NDA', rec: emp.ndaAgreement, open: () => setShowNda(true) },
+                      // 2026-12-03: consultants can be re-issued their agreement with new terms (fee / rate revision).
+                      // Until one is sent from here, the line shows the copy signed at hiring.
+                      !left && emp.employmentType === 'internal_consultant' && {
+                        key: 'eng', label: 'Engagement Letter',
+                        rec: live(emp.engagementLetter) ? emp.engagementLetter : (emp.hiringEngagement || emp.engagementLetter),
+                        open: () => setShowConsultantAgreement(true),
+                      },
                       emp.employmentType === 'external_consultant' && {
-                        key: 'ica', title: 'Contractor Agreement', rec: emp.hiringAgreement,
-                        status: !emp.hiringAgreement ? 'Not on file · it is signed on the ATS application'
-                          : emp.hiringAgreement.state === 'on_file' ? 'On file · signed before Rivvra'
-                          : null,
-                        tone: emp.hiringAgreement?.state === 'on_file' ? 'ok' : null,
-                        open: () => {
-                          const h = emp.hiringAgreement;
-                          if (h?.envelopeId) navigate(orgPath(`/sign/requests/${h.envelopeId}`));
-                          else if (h?.state === 'on_file') showToast('The signed copy is under “Documents Shared with Employee” on this page.', 'success');
-                          else if (emp.hiringApplicationId) navigate(orgPath(`/ats/applications/${emp.hiringApplicationId}`));
-                          else showToast('No hiring application is linked to this record. The agreement is sent from the person’s ATS application.', 'error');
-                        },
+                        key: 'ica', label: 'Contractor Agreement',
+                        rec: live(emp.contractorAgreement) ? emp.contractorAgreement : (emp.hiringAgreement?.state === 'on_file' ? null : (emp.hiringAgreement || emp.contractorAgreement)),
+                        status: !live(emp.contractorAgreement) && emp.hiringAgreement?.state === 'on_file' ? 'On file · signed before Rivvra' : null,
+                        tone: !live(emp.contractorAgreement) && emp.hiringAgreement?.state === 'on_file' ? 'ok' : null,
+                        resend: !!emp.hiringAgreement,
+                        open: () => { if (left) { showToast('This consultant has left, so a new agreement cannot be sent.', 'error'); return; } setShowConsultantAgreement(true); },
                       },
                       // 2026-12-02: Employment Bond (full-time staff; Director signs, then the employee)
                       !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'bond', label: 'Employment Bond', rec: emp.employmentBond, open: () => setShowBond(true) },
@@ -1232,7 +1235,7 @@ export default function EmployeeDetail() {
                                   onClick={() => { setShowLettersMenu(false); it.open(); }}
                                   className="w-full text-left px-3 py-2 rounded-lg hover:bg-dark-700 transition-colors"
                                 >
-                                  <div className="text-sm text-white">{it.title || `${live(it.rec) ? 'Re-send' : 'Send'} ${it.label}`}</div>
+                                  <div className="text-sm text-white">{it.title || `${live(it.rec) || it.resend ? 'Re-send' : 'Send'} ${it.label}`}</div>
                                   <div className={`text-[11px] mt-0.5 ${it.rec?.state === 'signed' || it.tone === 'ok' ? 'text-emerald-400' : it.status ? 'text-dark-400' : live(it.rec) ? 'text-amber-400' : 'text-dark-400'}`}>
                                     {it.status || statusOf(it.rec)}{it.rec?.refNo ? ` · ${it.rec.refNo}` : ''}
                                   </div>
@@ -2143,7 +2146,7 @@ export default function EmployeeDetail() {
           linkedId={employeeId}
           prefillData={{ name: emp?.name || '', email: emp?.email || '', phone: emp?.phone || emp?.mobile || '' }}
           alsoLinked={emp?.atsApplicationId ? [{ linkedModel: 'ats_application', linkedId: String(emp.atsApplicationId), tag: 'From hiring' }] : []}
-          refreshKey={`${emp?.appointmentLetter?.envelopeId || ''}|${emp?.ndaAgreement?.envelopeId || ''}|${emp?.employmentBond?.envelopeId || ''}|${emp?.conversionOffer?.envelopeId || ''}|${emp?.incrementLetter?.envelopeId || ''}|${emp?.dualEmploymentPolicy?.envelopeId || ''}`}
+          refreshKey={`${emp?.appointmentLetter?.envelopeId || ''}|${emp?.ndaAgreement?.envelopeId || ''}|${emp?.employmentBond?.envelopeId || ''}|${emp?.engagementLetter?.envelopeId || ''}|${emp?.contractorAgreement?.envelopeId || ''}|${emp?.conversionOffer?.envelopeId || ''}|${emp?.incrementLetter?.envelopeId || ''}|${emp?.dualEmploymentPolicy?.envelopeId || ''}`}
         />
       </div>
 
@@ -2707,6 +2710,13 @@ export default function EmployeeDetail() {
         orgSlug={currentOrg?.slug}
         employee={emp}
         onSent={(msg) => { setShowNda(false); if (msg) showToast(msg, 'success'); if (currentOrg?.slug && employee?._id) employeeApi.get(currentOrg.slug, employee._id).then((r) => { if (r?.success && r.employee) setEmployee(r.employee); }).catch(() => {}); }}
+      />
+      <ConsultantAgreementModal
+        show={showConsultantAgreement}
+        onClose={() => setShowConsultantAgreement(false)}
+        orgSlug={currentOrg?.slug}
+        employee={emp}
+        onSent={(msg) => { setShowConsultantAgreement(false); if (msg) showToast(msg, 'success'); if (currentOrg?.slug && employee?._id) employeeApi.get(currentOrg.slug, employee._id).then((r) => { if (r?.success && r.employee) setEmployee(r.employee); }).catch(() => {}); }}
       />
       <AppointmentLetterModal
         kind="bond"

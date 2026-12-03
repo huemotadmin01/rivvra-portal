@@ -24,6 +24,13 @@ const employeeApi = {
     return api.request(`/api/org/${orgSlug}/employee/employees/letters/dual-policy/bulk`, { method: 'POST', body: JSON.stringify(body || { dryRun: true }) });
   },
   // 2026-11-13: full-time offer for an existing employee (intern/consultant → full-time)
+  // 2026-12-03: re-issue a consultant's agreement (engagement letter / contractor agreement) with new terms
+  getConsultantAgreementSetup(orgSlug, employeeId) {
+    return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/consultant-agreement/setup`);
+  },
+  getConsultantAgreementPrefill(orgSlug, employeeId, body) {
+    return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/consultant-agreement/prefill`, { method: 'POST', body: JSON.stringify(body || {}) });
+  },
   getConversionOfferSetup(orgSlug, employeeId) {
     return api.request(`/api/org/${orgSlug}/employee/employees/${employeeId}/conversion-offer/setup`);
   },
