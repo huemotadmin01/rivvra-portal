@@ -449,6 +449,11 @@ export default function CrmOpportunityDetailV2() {
 
   const isWonRow = opp.isWon || !!opp.wonAt;
   const currentIsHidden = !!opp.stageId && !visibleStages.some((s) => s._id === opp.stageId);
+  // 2026-12-04: a won/converted opportunity sits in a won stage the row hides,
+  // which left a lone "Initial Contact" chip on screen. Show that final stage
+  // as the current one instead.
+  const finalStage = currentIsHidden ? stages.find((s) => s._id === opp.stageId) : null;
+  const barStages = finalStage ? [...visibleStages, finalStage] : visibleStages;
 
   // Anchor for scroll-into-view when a preflight flags a field.
   const fieldAnchor = (field) => ({ ref: (el) => { fieldRefs.current[field] = el; } });
@@ -486,13 +491,13 @@ export default function CrmOpportunityDetailV2() {
 
       <div style={{ marginBottom: 14 }}>
         <StageBar
-          stages={visibleStages.map((s) => ({ id: s._id, label: s.name }))}
+          stages={barStages.map((s) => ({ id: s._id, label: s.name }))}
           value={opp.stageId}
-          allPast={isWonRow || currentIsHidden}
+          allPast={finalStage ? false : (isWonRow || currentIsHidden)}
           tone={opp.isLost ? 'lost' : 'default'}
           interactive={canEdit}
           hints={stageHints}
-          onSelect={handleStageChange}
+          onSelect={(id) => { if (id !== opp.stageId) handleStageChange(id); }}
         />
       </div>
 

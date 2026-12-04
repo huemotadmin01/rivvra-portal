@@ -25,7 +25,7 @@ import { Modal, Button, Field, Input, Select, ComboBox, Textarea } from '../ds';
 
 const micro = { font: "450 12px/1.45 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' };
 
-export default function NewRequirementModal({ open, onClose, contact = null, companyName = '', onCreated }) {
+export default function NewRequirementModal({ open, onClose, contact = null, companyName = '', companyId = '', onCreated }) {
   const { currentOrg } = useOrg();
   const { orgPath } = usePlatform();
   const slug = currentOrg?.slug;
@@ -49,20 +49,22 @@ export default function NewRequirementModal({ open, onClose, contact = null, com
   useEffect(() => {
     if (!open) return;
     setContactId(contact?._id || ''); setPicked(contact || null);
-    setSearch(contact ? '' : (companyName || ''));
+    setSearch(contact || companyId ? '' : (companyName || ''));
     setRole(''); setType(''); setRevenue(''); setNotes(''); setError(''); setDupWarning(''); setSaving(false);
-  }, [open, contact, companyName]);
+  }, [open, contact, companyName, companyId]);
 
   useEffect(() => {
     if (!open || !slug || contact) return undefined;
     let dead = false;
     const params = { type: 'individual', limit: 50 };
+    // Opened from a company page: only that company's people (2026-12-04).
+    if (companyId) params.parentCompanyId = companyId;
     if (search) params.search = search;
     contactsApi.list(slug, params)
       .then((res) => { if (!dead && res?.success) setOptions(res.contacts || []); })
       .catch(() => { if (!dead) setOptions([]); });
     return () => { dead = true; };
-  }, [open, slug, search, contact]);
+  }, [open, slug, search, contact, companyId]);
 
   const comboOptions = useMemo(() => {
     const rows = picked && !options.some((c) => c._id === picked._id) ? [picked, ...options] : options;
@@ -132,8 +134,11 @@ export default function NewRequirementModal({ open, onClose, contact = null, com
               onSearch={setSearch}
               options={comboOptions}
               emptyLabel="Select a contact…"
-              placeholder="Search by company or contact name…"
+              placeholder={companyId ? `Search people at ${companyName || 'this company'}…` : 'Search by company or contact name…'}
             />
+          )}
+          {!contact && companyId && !search && options.length === 0 && (
+            <div style={{ ...micro, marginTop: 6 }}>No people at {companyName || 'this company'} yet — add one with “New person” on the company page first.</div>
           )}
         </Field>
         <Field label="Role to fill" required htmlFor="req-role">

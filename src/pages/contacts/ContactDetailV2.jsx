@@ -1401,6 +1401,7 @@ export default function ContactDetailV2() {
         onClose={() => setShowRequirement(false)}
         contact={isCompany ? null : contact}
         companyName={isCompany ? contact.name : ''}
+        companyId={isCompany ? contact._id : ''}
       />
       <Modal
         open={showArchiveModal}

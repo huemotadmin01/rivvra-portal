@@ -55,6 +55,21 @@ function ManageDropdown({
     }
   }, [isOpen]);
 
+  // Esc closes the open menu only (2026-12-04). Capture phase on document runs
+  // before the side panel's window listener, and preventDefault tells it to
+  // leave the panel open (LeadDetailPanel checks e.defaultPrevented).
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setIsOpen(false);
+      buttonRef.current?.focus?.();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [isOpen]);
+
   // Close dropdown on scroll
   useEffect(() => {
     if (isOpen) {

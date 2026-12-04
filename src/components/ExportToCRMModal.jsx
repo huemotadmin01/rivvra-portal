@@ -10,7 +10,7 @@ import crmApi from '../utils/crmApi';
 // the Huemot cutover). Modal now opens directly to the Rivvra form — no
 // "choose destination" step. State machine: form → dup-warn? → exporting →
 // success | error.
-function ExportToCRMModal({ isOpen, onClose, lead, onSuccess }) {
+function ExportToCRMModal({ isOpen, onClose, lead, onSuccess, onLeadUpdated }) {
   const { user } = useAuth();
   const { orgSlug, hasAppAccess } = useOrg();
   // Export writes into the CRM app, and the backend convert-lead endpoint is
@@ -36,6 +36,11 @@ function ExportToCRMModal({ isOpen, onClose, lead, onSuccess }) {
   // Drives the soft-warn banner shown above the form fields — never blocks
   // submit, just transparency on what will happen on convert.
   const [preflight, setPreflight] = useState({ companyMatch: null, contactMatch: null });
+  // 2026-12-04: the "not Interested yet" gate can mark the lead Interested
+  // right here instead of sending the rep back to the contact panel.
+  const [markedInterested, setMarkedInterested] = useState(false);
+  const [markingInterested, setMarkingInterested] = useState(false);
+  const [markError, setMarkError] = useState('');
 
   // Reset state when modal opens with a new lead
   useEffect(() => {
@@ -55,6 +60,9 @@ function ExportToCRMModal({ isOpen, onClose, lead, onSuccess }) {
       setReassigning(false);
       setCheckingDup(false);
       setPreflight({ companyMatch: null, contactMatch: null });
+      setMarkedInterested(false);
+      setMarkingInterested(false);
+      setMarkError('');
     }
   }, [isOpen, lead]);
 
@@ -126,8 +134,23 @@ function ExportToCRMModal({ isOpen, onClose, lead, onSuccess }) {
   // Two distinct blocked cases share the gate: an already-'converted' lead
   // (re-exporting would create a duplicate opportunity) gets a different,
   // accurate message than a lead that simply hasn't replied yet.
-  if (lead.outreachStatus !== 'replied') {
+  if (lead.outreachStatus !== 'replied' && !markedInterested) {
     const isConverted = lead.outreachStatus === 'converted';
+    // Never offered for a lead that must not be contacted or has no working address.
+    const canMarkInterested = !['converted', 'do_not_contact', 'bounced', 'invalid_email'].includes(lead.outreachStatus);
+    const markInterested = async () => {
+      setMarkingInterested(true);
+      setMarkError('');
+      try {
+        await api.updateLead(lead._id, { outreachStatus: 'replied' });
+        setMarkedInterested(true);
+        onLeadUpdated?.({ ...lead, outreachStatus: 'replied' });
+      } catch (err) {
+        setMarkError(err?.message || 'Could not mark the lead Interested');
+      } finally {
+        setMarkingInterested(false);
+      }
+    };
     const leadLabel = lead.name || 'This lead';
     return (
       <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
@@ -155,17 +178,35 @@ function ExportToCRMModal({ isOpen, onClose, lead, onSuccess }) {
               <h2 className="text-xl font-bold text-white mb-2">Lead isn’t Interested yet</h2>
               <p className="text-dark-400 mb-6">
                 Only leads marked <span className="text-white font-medium">Interested</span> can be converted to an opportunity.
-                Set <span className="text-white font-medium">{leadLabel}</span>’s outreach status to
-                {' '}<span className="text-white font-medium">Interested</span> once they reply, then export to CRM.
+                {canMarkInterested
+                  ? <> Has <span className="text-white font-medium">{leadLabel}</span> replied or shown interest on a call? Mark them Interested to continue.</>
+                  : <> <span className="text-white font-medium">{leadLabel}</span> can’t be exported with their current status.</>}
               </p>
             </>
           )}
-          <button
-            onClick={onClose}
-            className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-rivvra-500 to-blue-500 text-white font-semibold hover:from-rivvra-400 hover:to-blue-400 transition-all"
-          >
-            Got it
-          </button>
+          {!isConverted && canMarkInterested ? (
+            <>
+              <div className="flex gap-3 justify-center">
+                <button onClick={onClose} disabled={markingInterested}
+                  className="px-5 py-2.5 rounded-xl bg-dark-800 text-white font-medium hover:bg-dark-700 transition-colors disabled:opacity-50">
+                  Cancel
+                </button>
+                <button onClick={markInterested} disabled={markingInterested}
+                  className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-rivvra-500 to-blue-500 text-white font-semibold hover:from-rivvra-400 hover:to-blue-400 transition-all disabled:opacity-60">
+                  {markingInterested ? 'Marking…' : 'Mark as Interested and continue'}
+                </button>
+              </div>
+              <p className="text-xs text-dark-500 mt-3">This also stops any email sequence still running for {leadLabel}.</p>
+              {markError && <p className="text-xs text-red-400 mt-2">{markError}</p>}
+            </>
+          ) : (
+            <button
+              onClick={onClose}
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-rivvra-500 to-blue-500 text-white font-semibold hover:from-rivvra-400 hover:to-blue-400 transition-all"
+            >
+              Got it
+            </button>
+          )}
         </div>
       </div>
     );
@@ -399,7 +440,7 @@ function ExportToCRMModal({ isOpen, onClose, lead, onSuccess }) {
             {/* Contact Title */}
             <div className="mb-4">
               <label className="block text-sm font-medium text-dark-300 mb-1.5">
-                Contact Title <span className="text-red-400">*</span>
+                Contact Title <span className="text-dark-500 font-normal">(optional)</span>
               </label>
               <div className="relative">
                 <input type="text" value={contactTitle} onChange={(e) => setContactTitle(e.target.value)} placeholder="e.g., VP Engineering"
@@ -451,7 +492,7 @@ function ExportToCRMModal({ isOpen, onClose, lead, onSuccess }) {
 
           {/* Sticky footer — action buttons always visible */}
           {(() => {
-            const formInvalid = !name.trim() || !company.trim() || !contactTitle.trim() || !requirementType;
+            const formInvalid = !name.trim() || !company.trim() || !requirementType;
             const busy = checkingDup || reassigning;
             return (
               <div className="px-6 py-4 border-t border-dark-700/60 bg-dark-900 rounded-b-2xl flex-shrink-0 space-y-2">
