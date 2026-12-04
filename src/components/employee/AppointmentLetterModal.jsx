@@ -18,7 +18,7 @@ const KINDS = {
   appointment: { title: 'Send appointment letter', sub: 'Rendered from this employee’s record and current salary. Director signs first, then the employee.', templateRe: /appointment\s*letter/i, excludeRe: /intern/i, flag: 'dynamicAppointment', subtype: 'appointment_letter', reference: (n) => `Appointment Letter — ${n}`, subject: (n) => `Appointment Letter — ${n} · Huemot Technology Private Limited`, message: (f) => `Hi ${f},<br><br>Please review and sign your appointment letter. It sets out the terms of your employment with Huemot Technology Private Limited, including Annexure A (compensation breakup). Reach out to HR if anything needs correcting before you sign.`, noTemplate: 'No Sign template named “Appointment Letter” is active.' },
   nda: { title: 'Send confidentiality agreement (NDA)', sub: 'Employee Confidentiality, IP & Client Protection Agreement, prefilled from this employee’s record. Issued in the Director’s name; only the employee signs.', templateRe: /confidentiality|non-disclosure|\bNDA\b/i, excludeRe: /vendor|client|msa/i, flag: 'letterType', subtype: 'nda', reference: (n) => `NDA — ${n}`, subject: (n) => `Confidentiality Agreement — ${n} · Huemot Technology Private Limited`, message: (f) => `Hi ${f},<br><br>Please review and sign the Employee Confidentiality, Intellectual Property & Client Protection Agreement. It records the confidentiality and client-protection obligations that apply during and after your time with Huemot Technology Private Limited. Reach out to HR with any question before you sign.`, noTemplate: 'No Sign template for the Employee NDA is active.' },
   // 2026-12-02: Employment Bond — static Sign template, prefilled; Director signs first, then the employee.
-  bond: { title: 'Send employment bond', sub: 'One-year service commitment letter, prefilled from this employee’s record. Director signs first, then the employee.', templateRe: /employment\s*bond/i, excludeRe: /intern/i, subtype: 'employment_bond', reference: (n) => `Employment Bond — ${n}`, subject: (n) => `Employment Bond — ${n} · Huemot Technology Private Limited`, message: (f) => `Hi ${f},<br><br>Please review and sign the Employment Bond letter. It sets out your one-year service commitment with Huemot Technology Private Limited and the condition that applies if you leave before it ends. Reach out to HR with any question before you sign.`, noTemplate: 'No active Sign template named “Employment Bond” was found.', sentMsg: 'Employment bond sent for signature', noun: 'An employment bond' },
+  bond: { title: 'Send employment bond', sub: 'Service commitment letter. You set the period and the amount; the rest is filled from this employee’s record. Director signs first, then the employee.', templateRe: /employment\s*bond/i, excludeRe: /intern/i, subtype: 'employment_bond', reference: (n) => `Employment Bond — ${n}`, subject: (n) => `Employment Bond — ${n} · Huemot Technology Private Limited`, message: (f) => `Hi ${f},<br><br>Please review and sign the Employment Bond letter. It sets out your service commitment with Huemot Technology Private Limited and what applies if you leave before it ends. Reach out to HR with any question before you sign.`, noTemplate: 'No active Sign template named “Employment Bond” was found.', sentMsg: 'Employment bond sent for signature', noun: 'An employment bond' },
 };
 
 export default function AppointmentLetterModal({ show, onClose, orgSlug, employee, onSent, kind = 'appointment' }) {
@@ -44,6 +44,10 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
   const [signatoryEmail, setSignatoryEmail] = useState('');
   const [employeeEmail, setEmployeeEmail] = useState('');
   const [sending, setSending] = useState(false);
+  // 2026-12-04: bond period and amount are typed by HR for each employee
+  const [bondMonths, setBondMonths] = useState('12');
+  const [bondAmount, setBondAmount] = useState('100000');
+  const [bondBusy, setBondBusy] = useState(false);
 
   useEffect(() => {
     if (!show || !orgSlug || !employee?._id) return;
@@ -76,6 +80,22 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
     return () => { cancelled = true; };
   }, [show, orgSlug, employee?._id, kind]);
 
+  // Bond: when HR changes the period or amount, rebuild what the letter will say (end date, words).
+  const bondOk = Number.isInteger(Number(bondMonths)) && Number(bondMonths) >= 1 && Number(bondMonths) <= 60 && Number.isInteger(Number(bondAmount)) && Number(bondAmount) > 0;
+  useEffect(() => {
+    if (!show || kind !== 'bond' || !orgSlug || !employee?._id || !bondOk) return undefined;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      setBondBusy(true);
+      employeeApi.getLetterPrefill(orgSlug, employee._id, 'bond', { commitmentMonths: bondMonths, bondAmount })
+        .then((pr) => { if (!cancelled && pr?.success) setPrefillRes((prev) => (prev ? { ...prev, prefill: pr.prefill, bondTerms: pr.bondTerms } : pr)); })
+        .catch(() => {})
+        .finally(() => { if (!cancelled) setBondBusy(false); });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [show, kind, orgSlug, employee?._id, bondMonths, bondAmount, bondOk]);
+  useEffect(() => { if (show && kind === 'bond') { setBondMonths('12'); setBondAmount('100000'); } }, [show, kind, employee?._id]);
+
   if (!show) return null;
   const p = prefillRes?.prefill || {};
   const terms = prefillRes?.terms || {};
@@ -83,14 +103,14 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
   const alreadySent = existing && !['cancelled', 'refused', 'expired'].includes(existing.state);
   // a consultant NDA never goes out with a blank address or start date (28 of 55 consultants had no address, 2026-12-02)
   const consultantGaps = isConsultant ? [(!p.employee_address || prefillRes?.addressComplete === false) && 'full residential address (street, city)', !p.joining_date && 'date of joining', !p.designation && 'designation'].filter(Boolean) : [];
-  const canSend = !loading && !sending && templateId && prefillRes?.hasSalary && consultantGaps.length === 0 && signatoryName.trim() && (kind === 'nda' || signatoryEmail.trim()) && employeeEmail.trim();
+  const canSend = !loading && !sending && templateId && prefillRes?.hasSalary && consultantGaps.length === 0 && (kind !== 'bond' || (bondOk && !bondBusy)) && signatoryName.trim() && (kind === 'nda' || signatoryEmail.trim()) && employeeEmail.trim();
 
   const handleSend = async () => {
     setError('');
     setSending(true);
     try {
       // Re-fetch with the signatory typed here so the printed name/designation match the signer
-      const pr = await employeeApi.getLetterPrefill(orgSlug, employee._id, kind, { signatoryName: signatoryName.trim(), signatoryDesignation: signatoryDesignation.trim() });
+      const pr = await employeeApi.getLetterPrefill(orgSlug, employee._id, kind, { signatoryName: signatoryName.trim(), signatoryDesignation: signatoryDesignation.trim(), ...(kind === 'bond' ? { commitmentMonths: bondMonths, bondAmount } : {}) });
       if (!pr?.success) throw new Error(pr?.error || 'Could not build the letter');
       const name = pr.employee?.name || employee.fullName || employee.name || 'Employee';
       const res = await signApi.createRequest(orgSlug, {
@@ -177,6 +197,21 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
                 </div>
               )}
 
+              {kind === 'bond' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-medium text-dark-300 mb-1 block">Commitment period (months) <span className="text-red-400">*</span></label>
+                    <input type="number" min="1" max="60" step="1" value={bondMonths} onChange={(e) => setBondMonths(e.target.value)} className="w-full px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white" />
+                    <div className="text-[11px] text-dark-400 mt-1">1 to 60 months, counted from the date of joining.</div>
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-dark-300 mb-1 block">Amount if they leave early (INR) <span className="text-red-400">*</span></label>
+                    <input type="number" min="1" step="1" value={bondAmount} onChange={(e) => setBondAmount(e.target.value)} className="w-full px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white" />
+                    <div className="text-[11px] text-dark-400 mt-1">Whole rupees. Printed in figures and in words.</div>
+                  </div>
+                  {!bondOk && <div className="sm:col-span-2 text-[12px] text-red-300">Enter a whole number of months (1 to 60) and an amount above zero.</div>}
+                </div>
+              )}
               <div className="rounded-xl border border-dark-700 bg-dark-800/30 p-3 space-y-1.5">
                 <div className="text-xs font-medium text-dark-300 mb-1">What the letter will say</div>
                 <Row k={isConsultant ? 'Consultant' : 'Employee'} v={p.employee_full_name} />
@@ -186,9 +221,11 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
                 {kind === 'appointment' && <Row k="Work location" v={p.work_location} />}
                 {kind === 'bond' ? (
                   <>
+                    <Row k="Commitment period" v={p.commitment_period} />
                     <Row k="Commitment ends" v={p.commitment_end_date} />
+                    <Row k="Amount" v={p.bond_amount ? `INR ${p.bond_amount} (Rupees ${p.bond_amount_words} only)` : ''} />
                     <Row k="Date of issue" v={p.date_of_issue} />
-                    <p className="text-[11px] text-dark-500 pt-1">The commitment is one year from the date of joining (for someone moved to full-time, the full-time start date) and ends the day before the first anniversary. The wording, including the early-exit condition, is the fixed text of the Sign template.</p>
+                    <p className="text-[11px] text-dark-500 pt-1">The period is counted from the date of joining (for someone moved to full-time, the full-time start date) and ends the day before the same date that many months later. The rest of the wording is the fixed text of the Sign template.</p>
                   </>
                 ) : kind === 'nda' ? (
                   <>

@@ -18,7 +18,7 @@ const fmt = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit'
 // address column — the policy prints neither.
 const KINDS = {
   nda: { call: 'bulkNda', title: 'Employee NDA — send & track', short: 'NDA', sub: 'Employee Confidentiality, IP & Client Protection Agreement. One letter per ticked employee, each with its own reference number; only the employee signs. Pending rows can be reminded from here.', checking: 'Checking every payroll employee…' },
-  dualpolicy: { call: 'bulkDualPolicy', title: 'Dual Employment Policy — send & track', short: 'policy', sub: 'Policy on dual employment, freelancing and side business (version 2). One copy per ticked full-time employee, each with its own reference number; only the employee signs. Pending rows can be reminded from here.', checking: 'Checking every full-time employee…' },
+  dualpolicy: { call: 'bulkDualPolicy', title: 'Dual Employment Policy — send & track', short: 'policy', sub: 'Policy on dual employment, freelancing and side business (version 3). One copy per ticked person, worded for their type (full-time, intern, internal or external consultant), each with its own reference number; only that person signs. Pending rows can be reminded from here.', checking: 'Checking every current employee, intern and consultant…' },
 };
 
 export default function BulkNdaModal({ show, onClose, orgSlug, onSent, kind = 'nda' }) {

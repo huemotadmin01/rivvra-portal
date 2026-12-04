@@ -1180,7 +1180,8 @@ export default function EmployeeDetail() {
                       !left && payroll && { key: 'nda', label: 'NDA', rec: emp.ndaAgreement, open: () => setShowNda(true) },
                       // 2026-11-29: figures come from the saved salary revision; the screen says so if there is none
                       !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'inc', label: 'Increment Letter', rec: emp.incrementLetter, open: () => setExitLetterType('increment') },
-                      !left && ['confirmed', 'full-time', 'fulltime', 'full_time'].includes(emp.employmentType) && { key: 'dep', label: 'Dual Employment Policy', rec: emp.dualEmploymentPolicy, open: () => setExitLetterType('dualpolicy') },
+                      // 2026-12-04: also interns and consultants — the API prints the wording that fits each type
+                      !left && ['confirmed', 'full-time', 'fulltime', 'full_time', 'intern', 'internal_consultant', 'external_consultant'].includes(emp.employmentType) && { key: 'dep', label: 'Dual Employment Policy', rec: emp.dualEmploymentPolicy, open: () => setExitLetterType('dualpolicy') },
                       // 2026-12-02: client-placed consultants — the Independent Contractor Agreement is signed
                       // on the hiring application, so this line only reports it and opens the signed copy.
                       // 2026-12-02: consultant version of the NDA (adds to the Contractor Agreement)
