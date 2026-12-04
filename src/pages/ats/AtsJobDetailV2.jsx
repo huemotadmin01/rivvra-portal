@@ -1034,6 +1034,14 @@ export default function AtsJobDetail() {
     } catch (err) {
       const payload = err?.payload || err?.body;
       if (payload && Array.isArray(payload.missing)) setMissingApprovalFields(payload.missing);
+      // Someone decided while we were submitting: show the job as it is now.
+      // (api.request copies the response's fields onto the error itself.)
+      const info = payload || err;
+      if (info?.code === 'APPROVAL_STATE_CHANGED') {
+        fetchJob();
+        showToast(info.error || err.message, info.approvalStatus === 'approved' ? 'success' : 'info');
+        return;
+      }
       showToast(payload?.error || err?.message || 'Failed to submit for approval', 'error');
     } finally {
       setSubmittingApproval(false);
@@ -1525,7 +1533,7 @@ export default function AtsJobDetail() {
           approverAssigned={!!job.approverId}
           scrollToCard={scrollToCard}
           onSubmit={handleSubmitForApproval}
-          submitting={submittingApproval}
+          submitting={submittingApproval || approvalSubmitting}
         />
       )}
       {!job.archived && job.approvalStatus === 'pending' && (
@@ -1790,14 +1798,14 @@ export default function AtsJobDetail() {
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => submitApprovalDecision('approved')}
-                          disabled={approvalSubmitting || job.approvalStatus === 'approved'}
+                          disabled={approvalSubmitting || submittingApproval || job.approvalStatus === 'approved'}
                           className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-500/30 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                           <CheckCircle2 size={13} /> Approve
                         </button>
                         <button
                           onClick={() => submitApprovalDecision('rejected')}
-                          disabled={approvalSubmitting || job.approvalStatus === 'rejected'}
+                          disabled={approvalSubmitting || submittingApproval || job.approvalStatus === 'rejected'}
                           className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-red-500/10 text-red-300 ring-1 ring-red-500/30 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                         >
                           <XCircle size={13} /> Reject
