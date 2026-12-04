@@ -58,6 +58,9 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
   if (!show) return null;
   const title = TITLES[type] || 'Letter';
   const byEmployee = type === 'dualpolicy'; // the employee signs it; nobody signs for the company
+  // 2026-12-04: the policy also goes to interns and consultants — use the right word in this window
+  const who = { intern: 'intern', internal_consultant: 'consultant', external_consultant: 'contractor' }[employee?.employmentType] || 'employee';
+  const Who = who[0].toUpperCase() + who.slice(1);
   const v = data?.values || {};
   const problems = data?.problems || [];
   const existing = data?.existing;
@@ -86,7 +89,7 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
             <div className="p-2 rounded-lg bg-blue-500/10 text-blue-300 border border-blue-500/20"><FileSignature size={18} /></div>
             <div>
               <h2 className="text-lg font-semibold text-white">{title}</h2>
-              <p className="text-xs text-dark-400 mt-0.5">{byEmployee ? 'Filled from the employee record. The employee reads and signs it; the signed copy is emailed to them and kept under My Documents.' : 'Filled from the employee record. The signatory signs, then the signed copy is emailed to the employee.'}</p>
+              <p className="text-xs text-dark-400 mt-0.5">{byEmployee ? `Filled from the ${who === 'employee' ? 'employee' : `${who}’s`} record. The ${who} reads and signs it; the signed copy is emailed to them and kept under My Documents.` : 'Filled from the employee record. The signatory signs, then the signed copy is emailed to the employee.'}</p>
             </div>
           </div>
           <button onClick={() => { if (!sending) onClose?.(); }} className="p-1 rounded-md text-dark-400 hover:text-white hover:bg-dark-800" aria-label="Close"><X size={18} /></button>
@@ -119,7 +122,7 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
                 <div className="rounded-xl border border-dark-700 bg-dark-800/30 p-3 space-y-1.5">
                   <div className="text-xs font-medium text-dark-300 mb-1">{type === 'increment' ? 'From the employee and salary records' : 'From the employee record'}</div>
                   <Row k="Name" val={`${v.title} ${v.name}`.trim()} />
-                  <Row k="Employee ID" val={v.employeeId} />
+                  <Row k={byEmployee ? `${Who} ID` : 'Employee ID'} val={v.employeeId} />
                   <Row k="Designation" val={v.designation} />
                   {byEmployee ? null : type === 'increment' ? (
                     <>
@@ -180,7 +183,7 @@ export default function ExitLetterModal({ show, type = 'experience', onClose, or
                 {data && problems.length ? 'The preview appears once the record is complete.' : 'Building the preview…'}
               </div>
             )}
-            <p className="text-[11px] text-dark-500 mt-1">{byEmployee ? 'The signature and date are added when the employee signs.' : `The signature${data?.sealWillPrint ? ' and seal are' : ' is'} added when the signatory signs.`}</p>
+            <p className="text-[11px] text-dark-500 mt-1">{byEmployee ? `The signature and date are added when the ${who} signs.` : `The signature${data?.sealWillPrint ? ' and seal are' : ' is'} added when the signatory signs.`}</p>
           </div>
         </div>
 
