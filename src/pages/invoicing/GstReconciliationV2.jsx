@@ -462,6 +462,14 @@ export default function GstReconciliationV2() {
                                 {r.bookBill.date ? ` (${new Date(r.bookBill.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })})` : ''}
                               </div>
                             )}
+                            {/* 2026-12-04: same vendor + same amounts in another month, invoice number differs — a hint, not a match */}
+                            {!r.bookBill?.number && r.possibleBill?.number && (
+                              <div className="text-amber-400 text-xs mt-0.5">
+                                Possibly {r.possibleBill.number}
+                                {r.possibleBill.date ? ` (${new Date(r.possibleBill.date).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })})` : ''}
+                                {' '}— same vendor and amounts, but the bill says invoice “{r.possibleBill.vendorInvoiceNumber || 'blank'}”. If it is the same invoice, correct the number on that bill.
+                              </div>
+                            )}
                           </>
                         )}
                       </td>
@@ -470,6 +478,9 @@ export default function GstReconciliationV2() {
                       <td className="px-4 py-3 text-right text-dark-200">
                         {r.twoB ? `${formatCurrency(r.twoB.txval, 'INR')} / ${formatCurrency(r.twoB.tax, 'INR')}` : '—'}
                         {r.twoBPeriod && <div className="text-cyan-400 text-xs">in {periodLabel(r.twoBPeriod)} 2B</div>}
+                        {r.match === 'missing_in_2b' && r.possibleTwoB?.period && (
+                          <div className="text-amber-400 text-xs">Possibly invoice “{r.possibleTwoB.inum}” in the {periodLabel(r.possibleTwoB.period)} 2B — same vendor and amounts. Check the invoice number (pencil).</div>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right text-xs">
                         {r.deltas ? (
