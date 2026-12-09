@@ -47,6 +47,13 @@ function fmtHoldDate(d) {
   return new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 }
 function companyHoldText(h) {
+  // 2026-12-09: two holds on the ADDRESS itself (first email only).
+  if (h.reason === 'check_rejected') {
+    return 'When Rivvra checked this address, the company\'s mail server rejected it, so the first email is being held instead of sending a likely bounce (6 in 10 of these bounced). Rivvra re-checks it every week and sends by itself if it passes. To send sooner, correct the email (Edit contact), or reach them by phone or LinkedIn.';
+  }
+  if (h.reason === 'awaiting_check') {
+    return 'Rivvra is checking that this address exists before sending the first email. This usually takes a few minutes. If the check is not back within 4 hours, the email is sent anyway.';
+  }
   // 2026-11-23: a second kind of hold — the company keeps BOUNCING (wrong
   // addresses), and this contact's address could not be checked.
   if (h.reason === 'bounces') {
@@ -70,7 +77,10 @@ function CompanyHoldChip({ hold }) {
       className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[11px] font-medium rounded border text-amber-400 bg-amber-500/10 border-amber-500/20 whitespace-nowrap"
     >
       <Pause className="w-3 h-3" />
-      {hold.reason === 'bounces' ? 'Held · company keeps bouncing' : `Company paused · until ${fmtHoldDate(hold.pausedUntil)}`}
+      {hold.reason === 'bounces' ? 'Held · company keeps bouncing'
+        : hold.reason === 'check_rejected' ? 'Held · address failed check'
+        : hold.reason === 'awaiting_check' ? 'Checking address…'
+        : `Company paused · until ${fmtHoldDate(hold.pausedUntil)}`}
     </span>
   );
 }
