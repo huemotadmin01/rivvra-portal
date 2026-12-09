@@ -2380,7 +2380,15 @@ export default function InvoiceDetailV2() {
                     />
                   </>
                 )}
-                <ActionBtn icon={Trash2} label="Delete" onClick={() => setShowDeleteConfirm(true)} danger />
+                {/* 2026-12-09: a draft that was confirmed once (then reset)
+                    keeps its number, and the API refuses to delete it (GST
+                    series must stay gapless) — it said "Use Cancel" but only
+                    Delete was offered (OXF/26-27/08/0014). Offer Cancel. */}
+                {invoice.number ? (
+                  <ActionBtn icon={XCircle} label="Cancel" onClick={() => setShowCancelConfirm(true)} danger />
+                ) : (
+                  <ActionBtn icon={Trash2} label="Delete" onClick={() => setShowDeleteConfirm(true)} danger />
+                )}
               </>
             )}
 
@@ -3760,8 +3768,11 @@ export default function InvoiceDetailV2() {
       <ConfirmDialog
         open={showCancelConfirm}
         title="Cancel Invoice"
-        message={`Are you sure you want to cancel ${invoice.number || 'this invoice'}? This action cannot be undone.`}
+        message={invoice.status === 'draft' && invoice.number
+          ? `${invoice.number} was already issued, so it can't be deleted. Cancelling keeps the number on record as Cancelled (no gap in the invoice series). This action cannot be undone.`
+          : `Are you sure you want to cancel ${invoice.number || 'this invoice'}? This action cannot be undone.`}
         confirmLabel="Cancel Invoice"
+        cancelLabel="Keep"
         danger
         busy={actionLoading === 'cancel'}
         onConfirm={handleCancel}
