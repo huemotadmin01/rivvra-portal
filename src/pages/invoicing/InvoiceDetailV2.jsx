@@ -658,6 +658,20 @@ function TaxMultiSelect({ orgSlug, selectedIds = [], onChange, onClose, triggerR
 // EmployeeSearch — dropdown to search and select a consultant for a line item
 // ============================================================================
 
+// 2026-12-09: a consultant can have several assignments with the same
+// customer (Riyaz Ali: Oxford Feb–Oct 2026 ended at $26/hr, re-engaged
+// 12 Nov at $25.5/hr). The picker took the FIRST one — showed "Ended" and
+// would have filled the old $26 rate. Prefer the active assignment, then the
+// most recently started one.
+function pickCustomerAssignment(assignments, customerContactId) {
+  const same = (assignments || []).filter((a) => String(a.clientId) === String(customerContactId));
+  if (same.length <= 1) return same[0] || null;
+  const active = same.filter((a) => a.status === 'active');
+  const pool = active.length ? active : same;
+  const t = (a) => { const d = new Date(a.startDate); return isNaN(d) ? 0 : d.getTime(); };
+  return pool.reduce((best, a) => (t(a) > t(best) ? a : best), pool[0]);
+}
+
 function EmployeeSearch({ orgSlug, customerContactId, onSelect, onClose, triggerRef }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -709,9 +723,7 @@ function EmployeeSearch({ orgSlug, customerContactId, onSelect, onClose, trigger
       // Enrich with assignment status for the selected customer
       if (customerContactId) {
         emps.forEach(emp => {
-          const assignment = (emp.assignments || []).find(a =>
-            String(a.clientId) === String(customerContactId)
-          );
+          const assignment = pickCustomerAssignment(emp.assignments, customerContactId);
           emp._assignmentStatus = assignment?.status || 'unknown';
         });
       }
@@ -768,7 +780,7 @@ function EmployeeSearch({ orgSlug, customerContactId, onSelect, onClose, trigger
             onClick={() => {
               // Find the matching assignment for this customer
               const assignment = customerContactId
-                ? (emp.assignments || []).find(a => String(a.clientId) === String(customerContactId))
+                ? pickCustomerAssignment(emp.assignments, customerContactId)
                 : null;
               onSelect({
                 _id: emp._id || emp.id,
