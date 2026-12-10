@@ -58,6 +58,11 @@ export const OUTREACH_STATUS_OPTIONS = [
   { value: 'lost_no_response', label: 'Lost / No Response' },
 ];
 
+// 2026-12-10: My Contacts only. Not a stored status: No Response contacts
+// whose last email (any rep) is 60+ days old, one chain so far, never bounced.
+export const REENGAGE_OPTION = { value: 'ready_to_reengage', label: 'Ready to re-engage' };
+export const REENGAGE_HINT = 'No reply, last emailed 60+ days ago, one sequence so far, never bounced. Re-enrol up to 50 a day.';
+
 // Same status → tone/label map every legacy page inlines.
 const STATUS_CHIP = {
   in_sequence: { tone: 'info', label: 'In Sequence' },
@@ -212,7 +217,7 @@ export function useLeadPanelSync({ leadId, leads, selectedLead, setSelectedLead,
 export function LeadsFilterStrip({
   searchQuery, onSearchChange, searchPlaceholder = 'Search contacts…',
   profileTypeFilter, onProfileTypeChange,
-  outreachStatusFilter, onStatusChange,
+  outreachStatusFilter, onStatusChange, extraStatusOptions,
   ownerFilter, onOwnerChange, ownerOptions,
   dealFilter, onDealChange, dealCounts,
   resultCount, noun = 'contact',
@@ -245,6 +250,7 @@ export function LeadsFilterStrip({
       </InlineSelect>
       <InlineSelect value={outreachStatusFilter} onChange={(e) => onStatusChange(e.target.value)}>
         {OUTREACH_STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        {(extraStatusOptions || []).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
       </InlineSelect>
       {onDealChange && (
         <InlineSelect value={dealFilter || 'all'} onChange={(e) => onDealChange(e.target.value)} aria-label="Deal">

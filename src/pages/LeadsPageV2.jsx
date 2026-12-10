@@ -23,7 +23,7 @@ import { Button, BulkActionBar } from '../components/ds';
 import { PageHeaderV2 } from '../components/platform/v2/listkit';
 import { Pagination } from '../components/ds';
 import {
-  LeadsFilterStrip, LeadsTableV2, LeadsEmptyState,
+  LeadsFilterStrip, LeadsTableV2, LeadsEmptyState, REENGAGE_OPTION, REENGAGE_HINT,
   useSetupStatus, useLeadPanelSync, sequenceEmailGuardOk,
 } from '../components/outreach/v2/leadskit';
 
@@ -268,9 +268,15 @@ export default function LeadsPageV2() {
         onProfileTypeChange={(v) => { setProfileTypeFilter(v); setCurrentPage(1); }}
         outreachStatusFilter={outreachStatusFilter}
         onStatusChange={(v) => { setOutreachStatusFilter(v); setCurrentPage(1); }}
+        extraStatusOptions={[REENGAGE_OPTION]}
         resultCount={totalCount}
         noun="contact"
       />
+      {outreachStatusFilter === REENGAGE_OPTION.value && (
+        <div role="note" style={{ margin: '-6px 2px 12px', color: 'var(--fg-3)', font: "450 12px/1.45 'Inter', system-ui, sans-serif" }}>
+          {REENGAGE_HINT}
+        </div>
+      )}
 
       <DashboardFilterNote
         text={created ? [created.report,
