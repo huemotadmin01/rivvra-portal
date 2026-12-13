@@ -767,6 +767,7 @@ export default function CrmOpportunityDetailV2() {
                 <LogFollowUp
                   slug={slug}
                   oppId={opportunityId}
+                  last={{ outcome: opp.lastFollowUp?.outcome, at: opp.lastFollowUp?.at, nextStep: opp.nextStep }}
                   style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line, rgba(255,255,255,.07))' }}
                   onSaved={(step) => { addToast(`Saved · next: ${step}`, 'success'); fetchOpp(); bumpActivities(); }}
                 />

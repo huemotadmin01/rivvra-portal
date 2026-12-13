@@ -25,3 +25,18 @@ export function ymdInDays(n) {
   while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+// 2026-12-13 (owner): saving the very same follow-up twice in a row is almost
+// always a slip. `last` = { outcome, at, nextStep } of the latest logged
+// follow-up. Two calls an hour apart are real work and never flagged.
+const REPEAT_WINDOW_MS = 2 * 60 * 1000;
+export function isRepeatFollowUp({ outcome, nextStep }, last) {
+  if (!last?.at || !last.outcome || last.outcome !== outcome) return false;
+  const at = new Date(last.at).getTime();
+  if (!Number.isFinite(at) || Math.abs(Date.now() - at) > REPEAT_WINDOW_MS) return false;
+  const norm = (s) => String(s || '').trim().toLowerCase();
+  return norm(nextStep) === norm(last.nextStep);
+}
+
+// Default "due in" for an outcome: chase a missed call tomorrow.
+export const defaultDueFor = (outcome) => (outcome === 'no_answer' ? '1' : '3');

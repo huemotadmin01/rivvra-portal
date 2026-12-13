@@ -34,7 +34,7 @@ import NewRequirementModal from '../../components/crm/NewRequirementModal';
 import { Panel, Button, Chip, Callout, Input, Select, Spinner, EmptyState } from '../../components/ds';
 import { PageHeaderV2 } from '../../components/platform/v2/listkit';
 import { dueLabel, dueState } from '../../components/crm/nextStep';
-import { OUTCOMES, DUE_CHOICES, ymdInDays } from '../../components/crm/followUpOptions';
+import { OUTCOMES, DUE_CHOICES, ymdInDays, isRepeatFollowUp, defaultDueFor } from '../../components/crm/followUpOptions';
 
 const micro = { font: "450 12px/1.45 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' };
 const GROUPS = [
@@ -101,6 +101,7 @@ function CrmFollowUpsV2() {
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [repeat, setRepeat] = useState(false); // asked "save again?"
   const [exportLead, setExportLead] = useState(null);
   const [showRequirement, setShowRequirement] = useState(false);
   const [snoozing, setSnoozing] = useState(null); // lead id being pushed back
@@ -148,20 +149,32 @@ function CrmFollowUpsV2() {
   useEffect(() => { load(); }, [load]);
 
   const startLog = (opp, outcome) => {
+    setFormError(''); setRepeat(false);
+    if (logging?.id === opp._id) {
+      // 2026-12-13: picked the wrong button on the same row: switch it and
+      // keep what was typed. The due choice follows only if left untouched.
+      if (dueIn === defaultDueFor(logging.outcome)) setDueIn(defaultDueFor(outcome));
+      setLogging({ id: opp._id, outcome });
+      return;
+    }
     setLogging({ id: opp._id, outcome });
-    setNextStep(''); setNote(''); setFormError('');
-    setDueIn(outcome === 'no_answer' ? '1' : '3');
+    setNextStep(''); setNote('');
+    setDueIn(defaultDueFor(outcome));
   };
+  const closeLog = () => { setLogging(null); setRepeat(false); };
 
   const saveLog = async (opp) => {
     if (!nextStep.trim()) { setFormError('Enter the next step first'); return; }
+    // 2026-12-13: the same follow-up twice in two minutes is asked about once.
+    const last = { outcome: opp.lastFollowUp?.outcome, at: opp.lastFollowUp?.at, nextStep: opp.nextStep };
+    if (!repeat && isRepeatFollowUp({ outcome: logging.outcome, nextStep }, last)) { setRepeat(true); return; }
     setSaving(true); setFormError('');
     try {
       await crmApi.logFollowUp(slug, opp._id, {
         outcome: logging.outcome, note: note.trim(), nextStep: nextStep.trim(), nextStepDueAt: ymdInDays(Number(dueIn)),
       });
       showToast(`Saved · next: ${nextStep.trim()}`);
-      setLogging(null);
+      closeLog();
       load({ quiet: true });
     } catch (err) {
       setFormError(err?.message || 'Could not save');
@@ -263,7 +276,7 @@ function CrmFollowUpsV2() {
                           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                             <Input
                               value={nextStep}
-                              onChange={(e) => { setNextStep(e.target.value); if (formError) setFormError(''); }}
+                              onChange={(e) => { setNextStep(e.target.value); if (formError) setFormError(''); if (repeat) setRepeat(false); }}
                               onKeyDown={(e) => { if (e.key === 'Enter') saveLog(opp); }}
                               placeholder="What is the next step? e.g. Send two Java profiles"
                               aria-label="Next step"
@@ -274,8 +287,8 @@ function CrmFollowUpsV2() {
                             <Select value={dueIn} onChange={(e) => setDueIn(e.target.value)} aria-label="Next step due" style={{ width: 140 }}>
                               {DUE_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
                             </Select>
-                            <Button size="sm" onClick={() => saveLog(opp)} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
-                            <Button size="sm" variant="ghost" onClick={() => setLogging(null)} disabled={saving}>Cancel</Button>
+                            <Button size="sm" onClick={() => saveLog(opp)} disabled={saving}>{saving ? 'Saving…' : repeat ? 'Save again' : 'Save'}</Button>
+                            <Button size="sm" variant="ghost" onClick={closeLog} disabled={saving}>Cancel</Button>
                           </div>
                           <Input
                             value={note}
@@ -284,6 +297,7 @@ function CrmFollowUpsV2() {
                             aria-label="Note"
                             maxLength={2000}
                           />
+                          {repeat && <div style={{ ...micro, color: 'var(--warn, #f59e0b)' }}>You logged this same follow-up a moment ago. Press Save again to add it a second time, or Cancel.</div>}
                           {formError && <div style={{ ...micro, color: 'var(--danger)' }}>{formError}</div>}
                         </div>
                       )}

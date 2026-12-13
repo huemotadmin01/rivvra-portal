@@ -16,33 +16,43 @@
 import { useState } from 'react';
 import crmApi from '../../utils/crmApi';
 import { Button, Input, Select } from '../ds';
-import { OUTCOMES, DUE_CHOICES, ymdInDays } from './followUpOptions';
+import { OUTCOMES, DUE_CHOICES, ymdInDays, isRepeatFollowUp, defaultDueFor } from './followUpOptions';
 
 const micro = { font: "450 12px/1.45 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' };
 
-export function LogFollowUp({ slug, oppId, onSaved, style }) {
+export function LogFollowUp({ slug, oppId, onSaved, style, last }) {
   const [outcome, setOutcome] = useState(null);
   const [nextStep, setNextStep] = useState('');
   const [dueIn, setDueIn] = useState('3');
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [repeat, setRepeat] = useState(false); // asked "save again?"
 
   const start = (value) => {
+    setError(''); setRepeat(false);
+    if (outcome) {
+      // Picked the wrong button: switch it, keep what was typed. The due
+      // choice follows the new button only if the rep had not changed it.
+      if (dueIn === defaultDueFor(outcome)) setDueIn(defaultDueFor(value));
+      setOutcome(value);
+      return;
+    }
     setOutcome(value);
-    setNextStep(''); setNote(''); setError('');
-    setDueIn(value === 'no_answer' ? '1' : '3');
+    setNextStep(''); setNote('');
+    setDueIn(defaultDueFor(value));
   };
 
   const save = async () => {
     if (!nextStep.trim()) { setError('Enter the next step first'); return; }
+    if (!repeat && isRepeatFollowUp({ outcome, nextStep }, last)) { setRepeat(true); return; }
     setSaving(true); setError('');
     try {
       await crmApi.logFollowUp(slug, oppId, {
         outcome, note: note.trim(), nextStep: nextStep.trim(), nextStepDueAt: ymdInDays(Number(dueIn)),
       });
       const saved = nextStep.trim();
-      setOutcome(null);
+      setOutcome(null); setRepeat(false);
       onSaved?.(saved);
     } catch (err) {
       setError(err?.message || 'Could not save');
@@ -75,7 +85,7 @@ export function LogFollowUp({ slug, oppId, onSaved, style }) {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             <Input
               value={nextStep}
-              onChange={(e) => { setNextStep(e.target.value); if (error) setError(''); }}
+              onChange={(e) => { setNextStep(e.target.value); if (error) setError(''); if (repeat) setRepeat(false); }}
               onKeyDown={(e) => { if (e.key === 'Enter') save(); }}
               placeholder="What is the next step? e.g. Send two Java profiles"
               aria-label="Next step"
@@ -86,8 +96,8 @@ export function LogFollowUp({ slug, oppId, onSaved, style }) {
             <Select value={dueIn} onChange={(e) => setDueIn(e.target.value)} aria-label="Next step due" style={{ width: 140 }}>
               {DUE_CHOICES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </Select>
-            <Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
-            <Button size="sm" variant="ghost" onClick={() => setOutcome(null)} disabled={saving}>Cancel</Button>
+            <Button size="sm" onClick={save} disabled={saving}>{saving ? 'Saving…' : repeat ? 'Save again' : 'Save'}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setOutcome(null); setRepeat(false); }} disabled={saving}>Cancel</Button>
           </div>
           <Input
             value={note}
@@ -96,6 +106,7 @@ export function LogFollowUp({ slug, oppId, onSaved, style }) {
             aria-label="Note"
             maxLength={2000}
           />
+          {repeat && <div style={{ ...micro, color: 'var(--warn, #f59e0b)' }}>You logged this same follow-up a moment ago. Press Save again to add it a second time, or Cancel.</div>}
           {error && <div style={{ ...micro, color: 'var(--danger)' }}>{error}</div>}
         </div>
       )}
