@@ -23,7 +23,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Phone, Mail, Users, PhoneOff, ArrowRight, RefreshCw, AlertCircle, Inbox, Sparkles, CheckCircle2, Clock, Plus } from 'lucide-react';
+import { Phone, Mail, ArrowRight, RefreshCw, AlertCircle, Inbox, Sparkles, CheckCircle2, Clock, Plus, CornerDownLeft } from 'lucide-react';
 import { useOrg } from '../../context/OrgContext';
 import { usePlatform } from '../../context/PlatformContext';
 import { useToast } from '../../context/ToastContext';
@@ -34,14 +34,9 @@ import NewRequirementModal from '../../components/crm/NewRequirementModal';
 import { Panel, Button, Chip, Callout, Input, Select, Spinner, EmptyState } from '../../components/ds';
 import { PageHeaderV2 } from '../../components/platform/v2/listkit';
 import { dueLabel, dueState } from '../../components/crm/nextStep';
+import { OUTCOMES, DUE_CHOICES, ymdInDays } from '../../components/crm/followUpOptions';
 
 const micro = { font: "450 12px/1.45 'Inter', system-ui, sans-serif", color: 'var(--fg-4)' };
-const OUTCOMES = [
-  { value: 'called', label: 'Called', Icon: Phone },
-  { value: 'emailed', label: 'Emailed', Icon: Mail },
-  { value: 'met', label: 'Met', Icon: Users },
-  { value: 'no_answer', label: 'No answer', Icon: PhoneOff },
-];
 const GROUPS = [
   { key: 'overdue', label: 'Overdue', tone: 'danger' },
   { key: 'today', label: 'Today', tone: 'warn' },
@@ -56,15 +51,6 @@ const MORE_ROWS = 10;
 const timeOf = (d) => d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const DUE_TONE = { overdue: 'var(--danger)', today: 'var(--warn-ink, #b45309)', upcoming: 'var(--fg-3)', none: 'var(--fg-4)' };
 
-// A due date is a calendar day. Send YYYY-MM-DD of the viewer's local day; the
-// API stores it at UTC midnight, same as the opportunity page.
-function ymdInDays(n) {
-  const d = new Date();
-  d.setDate(d.getDate() + n);
-  // Skip the weekend: a follow-up "tomorrow" on a Friday means Monday.
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 const SNOOZE_CHOICES = [
   { value: '7', label: '1 week' },
   { value: '14', label: '2 weeks' },
@@ -72,14 +58,8 @@ const SNOOZE_CHOICES = [
   { value: '60', label: '2 months' },
   { value: '90', label: '3 months' },
 ];
+const reachLink = { display: 'inline-grid', placeItems: 'center', width: 30, height: 30, borderRadius: 8, color: 'var(--fg-3)', background: 'var(--surface-2)', border: '1px solid var(--border)' };
 const dayMonth = (d) => new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-const DUE_CHOICES = [
-  { value: '1', label: 'Tomorrow' },
-  { value: '3', label: 'In 3 days' },
-  { value: '7', label: 'Next week' },
-  { value: '14', label: 'In 2 weeks' },
-];
-
 function Counter({ label, value, tone }) {
   const danger = tone === 'danger' && value > 0;
   return (
@@ -244,7 +224,22 @@ function CrmFollowUpsV2() {
                             <Chip>{opp.stageName}</Chip>
                             {opp.autoCreated && <Chip tone="brand" title="Created automatically when the contact replied interested">Auto</Chip>}
                             {opp.existingClient && <Chip tone="info" title="This company is already a client">Existing client</Chip>}
+                            {opp.newReply && (
+                              <Chip tone="brand" title={opp.newReply.snippet || 'Replied to an outreach email; no follow-up logged since'}>
+                                <CornerDownLeft size={11} style={{ marginRight: 4, verticalAlign: '-1px' }} />Replied {dayMonth(opp.newReply.at)}
+                              </Chip>
+                            )}
                           </div>
+                        </div>
+                        {/* 2026-12-13: reach the person without opening the record. */}
+                        {/* Fixed width so the rows line up whether or not a number is on file. */}
+                        <div style={{ display: 'flex', gap: 4, width: 64, justifyContent: 'flex-end', flexShrink: 0 }}>
+                            {(opp.contactMobile || opp.contactPhone) && (
+                              <a href={`tel:${String(opp.contactMobile || opp.contactPhone).replace(/[^\d+]/g, '')}`} title={`Call ${opp.contactMobile || opp.contactPhone}`} aria-label={`Call ${opp.contactName || 'contact'}`} style={reachLink}><Phone size={14} /></a>
+                            )}
+                            {opp.contactEmail && (
+                              <a href={`mailto:${opp.contactEmail}`} title={`E-mail ${opp.contactEmail}`} aria-label={`E-mail ${opp.contactName || 'contact'}`} style={reachLink}><Mail size={14} /></a>
+                            )}
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           {OUTCOMES.map((o) => {

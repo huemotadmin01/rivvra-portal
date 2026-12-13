@@ -12,14 +12,15 @@ import {
   Button, Chip, ConfirmDialog, EmptyState, EntityLookup, InlineField, Modal, Panel,
   RecordMeta, SkeletonHeader, SkeletonPage, SkeletonTwoCard, Spinner, StageBar,
 } from '../../components/ds';
-import ActivityPanelV2 from '../../components/shared/v2/ActivityPanelV2';
 // Legacy island: dark-only, belongs to the Sign surface and migrates with it.
 import SignRequestWidgetV2 from '../../components/shared/v2/SignRequestWidgetV2';
 import {
-  Archive, ArchiveRestore, Briefcase, ExternalLink, FileText, MapPin,
-  AlertCircle, MoreHorizontal, RotateCcw, Send, Tag, Target, Trash2, Trophy, Unlink, User, XCircle,
+  Archive, ArchiveRestore, Briefcase, ChevronDown, ChevronRight, CornerDownLeft, ExternalLink, FileText, History,
+  AlertCircle, Mail, MessageCircle, MoreHorizontal, Phone, Plus, RotateCcw, SlidersHorizontal, Tag, Target, Trash2, User, XCircle,
 } from 'lucide-react';
-import OutreachTimeline from '../../components/crm/OutreachTimeline';
+import OpportunityHistory from '../../components/crm/OpportunityHistory';
+import OpportunityRequirementModal from '../../components/crm/OpportunityRequirementModal';
+import { LogFollowUp } from '../../components/crm/FollowUpLog';
 import { staleLevel, daysSinceContact } from '../../components/crm/nextStep';
 import { NextStepChip } from '../../components/crm/nextStep';
 
@@ -84,6 +85,10 @@ export default function CrmOpportunityDetailV2() {
   const [showKebab, setShowKebab] = useState(false);
   const [stageDetachTarget, setStageDetachTarget] = useState(null);
   const [errorFields, setErrorFields] = useState(new Set());
+  // 2026-12-13: one form for "the client sent a requirement" (Won + job), and
+  // the rarely used fields folded away.
+  const [showRequirement, setShowRequirement] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const fieldRefs = useRef({});
   const bumpTimerRef = useRef(null);
@@ -242,10 +247,36 @@ export default function CrmOpportunityDetailV2() {
     performStageChange(stageId);
   };
 
-  const handleWon = () => {
+  // "Client sent a requirement" (2026-12-13): save the three fields the Won
+  // gate needs, then move to Won through the same endpoint the Won button
+  // used. Rejects with a message so the form can show it and keep the typing.
+  const submitRequirement = async (fields, { confirmDuplicate = false } = {}) => {
     const wonStage = stages.find((s) => s.isWonStage);
-    if (!wonStage) { addToast('No Won stage configured', 'error'); return; }
-    handleStageChange(wonStage._id);
+    if (!wonStage) throw new Error('No Won stage is set up. Ask an admin to add one under CRM, Stages.');
+    await crmApi.updateOpportunity(slug, opportunityId, fields);
+    setOpp((prev) => (prev ? { ...prev, ...fields } : prev));
+    setErrorFields(new Set());
+    try {
+      const res = await crmApi.moveStage(slug, opportunityId, wonStage._id, { confirmDuplicate });
+      setShowRequirement(false);
+      fetchOpp();
+      bumpActivities();
+      if (res.jobCreated) { addToast(`Won! Job Position "${res.jobCreated.jobName}" created in ATS`, 'success'); accountToast(res.jobCreated.accountMoved); }
+      else addToast('Marked as Won!', 'success');
+    } catch (err) {
+      if (err?.code === 'DUPLICATE_JOB') {
+        setShowRequirement(false);
+        setDupJob({
+          error: err.message,
+          retry: () => submitRequirement(fields, { confirmDuplicate: true }).catch((e) => addToast(e?.message || 'Could not mark as Won', 'error')),
+        });
+        return;
+      }
+      fetchOpp();
+      bumpActivities();
+      const payload = err?.payload || err?.body;
+      throw new Error(payload?.error || err?.message || 'Could not mark as Won');
+    }
   };
 
   const handleLost = async (reasonId) => {
@@ -455,6 +486,29 @@ export default function CrmOpportunityDetailV2() {
   const finalStage = currentIsHidden ? stages.find((s) => s._id === opp.stageId) : null;
   const barStages = finalStage ? [...visibleStages, finalStage] : visibleStages;
 
+  // Contact shortcuts (2026-12-13). The opportunity's own fields win; the
+  // linked contact fills the gaps.
+  const phone = opp.contactMobile || opp.contactPhone || opp.contact?.mobile || opp.contact?.phone || '';
+  const email = opp.contactEmail || opp.contact?.email || '';
+  const telHref = String(phone).replace(/[^\d+]/g, '');
+  const waDigits = telHref.replace(/\D/g, '');
+  // WhatsApp needs the country code; never guess one for a bare local number.
+  const waHref = phone && (telHref.startsWith('+') || waDigits.length > 10) && waDigits.length <= 15 ? `https://wa.me/${waDigits}` : '';
+  const contactLink = {
+    display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 10px', borderRadius: 999,
+    font: `500 12.5px/1.3 ${FONT}`, color: 'var(--fg-2, #c3ccd6)', background: 'var(--surface-2, #141b24)',
+    boxShadow: 'inset 0 0 0 1px var(--line, rgba(255,255,255,.07))', textDecoration: 'none', maxWidth: '100%',
+  };
+  const contactAdd = { ...contactLink, color: 'var(--brand, #22c55e)', background: 'transparent', boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--brand, #22c55e) 40%, transparent)', cursor: 'pointer' };
+  const replyAge = (at) => {
+    const days = Math.floor((Date.now() - new Date(at).getTime()) / 86400000);
+    if (days <= 0) return 'today';
+    if (days === 1) return 'yesterday';
+    return `${days} days ago`;
+  };
+  // The outreach history hangs off the e-mail address, so re-read after it changes.
+  const saveEmail = async (field, value) => { await saveField(field, value); fetchOpp(); };
+
   // Anchor for scroll-into-view when a preflight flags a field.
   const fieldAnchor = (field) => ({ ref: (el) => { fieldRefs.current[field] = el; } });
   const errFor = (field) => (errorFields.has(field) ? CONVERT_HINT : '');
@@ -489,6 +543,25 @@ export default function CrmOpportunityDetailV2() {
         {opp.isConverted && <Chip tone="brand" uppercase>Converted</Chip>}
       </div>
 
+      {/* 2026-12-13: reach the person from the top of the page. A missing
+          phone or e-mail is offered as the thing to add — without the e-mail
+          no outreach reply can ever show up here. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+        {phone ? (
+          <a href={`tel:${telHref}`} style={contactLink} title="Call"><Phone size={13} /> {phone}</a>
+        ) : canEdit ? (
+          <button type="button" style={contactAdd} onClick={() => focusField('contactMobile')}><Plus size={12} /> Add phone</button>
+        ) : null}
+        {waHref && (
+          <a href={waHref} target="_blank" rel="noopener noreferrer" style={contactLink} title="Open WhatsApp chat"><MessageCircle size={13} /> WhatsApp</a>
+        )}
+        {email ? (
+          <a href={`mailto:${email}`} style={contactLink} title="Write an e-mail"><Mail size={13} /> {email}</a>
+        ) : canEdit ? (
+          <button type="button" style={contactAdd} onClick={() => focusField('contactEmail')}><Plus size={12} /> Add e-mail</button>
+        ) : null}
+      </div>
+
       <div style={{ marginBottom: 14 }}>
         <StageBar
           stages={barStages.map((s) => ({ id: s._id, label: s.name }))}
@@ -505,7 +578,7 @@ export default function CrmOpportunityDetailV2() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
         {showWonLost && (
           <>
-            <Button variant="secondary" size="sm" iconLeft={<Trophy size={14} />} onClick={handleWon}>Won</Button>
+            <Button variant="primary" size="sm" iconLeft={<Briefcase size={14} />} onClick={() => setShowRequirement(true)}>Client sent a requirement</Button>
             <Button variant="secondary" size="sm" iconLeft={<XCircle size={14} />} onClick={() => setShowLostModal(true)}>Lost</Button>
           </>
         )}
@@ -640,6 +713,28 @@ export default function CrmOpportunityDetailV2() {
               Contact with no logged action, because nothing on this page ever
               said what was owed. Hidden once the deal is closed — a won or
               lost opportunity has no next step. */}
+          {opp.newReply && !opp.isLost && !opp.wonAt && !opp.isConverted && (
+            <div style={{
+              display: 'flex', alignItems: 'flex-start', gap: 10, padding: '12px 14px', borderRadius: 'var(--r-3, 16px)',
+              background: 'var(--brand-soft)', boxShadow: '0 0 0 1px color-mix(in srgb, var(--brand) 35%, transparent)',
+            }}>
+              <CornerDownLeft size={16} style={{ color: 'var(--brand-ink, var(--brand))', flexShrink: 0, marginTop: 2 }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ font: '600 13px/1.4 var(--font)', color: 'var(--fg)', margin: 0 }}>
+                  {opp.contactName || 'The contact'} replied {replyAge(opp.newReply.at)}. No follow-up logged since.
+                </p>
+                {opp.newReply.snippet && (
+                  <p style={{ font: '450 13px/1.5 var(--font)', color: 'var(--fg-2)', margin: '4px 0 0', whiteSpace: 'pre-wrap', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                    {opp.newReply.snippet}
+                  </p>
+                )}
+                <p style={{ font: '450 11.5px/1.45 var(--font)', color: 'var(--fg-3)', margin: '4px 0 0' }}>
+                  Answer them, then press Called or Emailed below and this goes away.
+                </p>
+              </div>
+            </div>
+          )}
+
           {!opp.isLost && !opp.wonAt && !opp.isConverted && (
             <Panel
               icon={<Target size={14} />}
@@ -667,25 +762,36 @@ export default function CrmOpportunityDetailV2() {
                   Set by {opp.nextStepSetByName} on {new Date(opp.nextStepSetAt).toLocaleDateString()}
                 </p>
               )}
+              {/* 2026-12-13: the same buttons as the Follow-ups queue. */}
+              {canEdit && (
+                <LogFollowUp
+                  slug={slug}
+                  oppId={opportunityId}
+                  style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line, rgba(255,255,255,.07))' }}
+                  onSaved={(step) => { addToast(`Saved · next: ${step}`, 'success'); fetchOpp(); bumpActivities(); }}
+                />
+              )}
             </Panel>
           )}
 
-          {/* Built by the API from the outreach enrollment for this contact's
-              address — nothing here was typed by a rep. Absent when the
-              contact was never enrolled (24 of 110 outreach opportunities). */}
-          {opp.outreach?.events?.length > 0 && (
-            <Panel
-              icon={<Send size={14} />}
-              title="Outreach History"
-              actions={opp.outreach.lastReply?.at
-                ? <span style={{ font: '450 11px/1.4 var(--font)', color: 'var(--fg-4)' }}>
-                    last reply {new Date(opp.outreach.lastReply.at).toLocaleDateString()}
-                  </span>
-                : null}
-            >
-              <OutreachTimeline outreach={opp.outreach} />
-            </Panel>
-          )}
+          {/* 2026-12-13: one list — logged calls/emails/meetings/notes, outreach
+              emails and replies (built by the API from the enrollment for this
+              contact's address), with record changes one click away. */}
+          <Panel icon={<History size={14} />} title="History">
+            <OpportunityHistory
+              orgSlug={slug}
+              opportunityId={opportunityId}
+              outreach={opp.outreach}
+              refreshKey={activityRefreshKey}
+              canEdit={canEdit}
+              contactName={opp.contactName}
+            />
+            {!email && (
+              <p style={{ font: '450 11.5px/1.45 var(--font)', color: 'var(--fg-4)', marginTop: 10 }}>
+                No e-mail on this opportunity, so outreach emails and replies cannot be shown here. Add the e-mail below.
+              </p>
+            )}
+          </Panel>
 
           <Panel icon={<User size={14} />} title="Contact & Company">
             {opp.contactId
@@ -694,22 +800,17 @@ export default function CrmOpportunityDetailV2() {
             {opp.contactCompanyId
               ? linkedRow('Company', withFromContext(`/org/${slug}/contacts/${opp.contactCompanyId}`, 'crm_opportunity', opportunityId), opp.companyName, 'View Company')
               : <InlineField label="Company" field="companyName" value={opp.companyName} editable={canEdit} onSave={saveField} />}
-            <InlineField label="Email" field="contactEmail" type="email" value={opp.contactEmail} editable={canEdit} onSave={saveField} placeholder="Add email" />
+            <div {...fieldAnchor('contactEmail')}>
+              <InlineField label="Email" field="contactEmail" type="email" value={opp.contactEmail} editable={canEdit} onSave={saveEmail} placeholder="Add email" />
+            </div>
             <InlineField label="Phone" field="contactPhone" type="phone" value={opp.contactPhone} editable={canEdit} onSave={saveField} placeholder="Add phone" />
-            <InlineField label="Mobile" field="contactMobile" type="phone" value={opp.contactMobile} editable={canEdit} onSave={saveField} placeholder="Add mobile" />
+            <div {...fieldAnchor('contactMobile')}>
+              <InlineField label="Mobile" field="contactMobile" type="phone" value={opp.contactMobile} editable={canEdit} onSave={saveField} placeholder="Add mobile" />
+            </div>
             <InlineField label="LinkedIn" field="linkedinUrl" type="url" value={opp.linkedinUrl} editable={canEdit} onSave={saveField} placeholder="LinkedIn URL" />
           </Panel>
 
-          <Panel icon={<MapPin size={14} />} title="Address">
-            <InlineField label="Street" field="street" value={opp.street} editable={canEdit} onSave={saveField} placeholder="Street" />
-            <InlineField label="Street 2" field="street2" value={opp.street2} editable={canEdit} onSave={saveField} placeholder="Apt, suite, etc." />
-            <InlineField label="City" field="city" value={opp.city} editable={canEdit} onSave={saveField} placeholder="City" />
-            <InlineField label="State" field="stateId" value={opp.stateId} editable={canEdit} onSave={saveField} placeholder="State / Region" />
-            <InlineField label="ZIP" field="zip" value={opp.zip} editable={canEdit} onSave={saveField} placeholder="ZIP / Postal code" />
-            <InlineField label="Country" field="countryId" value={opp.countryId} editable={canEdit} onSave={saveField} placeholder="Country" />
-          </Panel>
-
-          <Panel icon={<Briefcase size={14} />} title="Opportunity Details">
+          <Panel icon={<Briefcase size={14} />} title="Requirement">
             {/* The three Won-gated fields carry `error` straight from the
                 preflight — no wrapper div, unlike legacy's ErrorWrap. */}
             <div {...fieldAnchor('expectedRole')}>
@@ -751,16 +852,43 @@ export default function CrmOpportunityDetailV2() {
                 }
               />
             </div>
-            <InlineField
-              label="Client Type" field="clientType" type="select" options={CLIENT_TYPE_OPTIONS}
-              value={opp.clientType || 'new'} editable={canEdit} onSave={saveField}
-            />
-            <InlineField label="Expected Closing" field="expectedClosing" type="date" value={opp.expectedClosing} editable={canEdit} onSave={saveField} />
-            <InlineField label="Source" field="source" value={opp.source} editable={canEdit} onSave={saveField} placeholder="e.g. Outreach, Referral" />
           </Panel>
 
           <Panel icon={<FileText size={14} />} title="Internal Notes">
             <InlineField label="Notes" field="notes" type="textarea" value={opp.notes} editable={canEdit} onSave={saveField} placeholder="Add notes…" />
+          </Panel>
+
+          {/* 2026-12-13: rarely used fields, folded away (Expected Closing was
+              filled on 0 of 301 opportunities). Nothing was removed. */}
+          <Panel
+            icon={<SlidersHorizontal size={14} />}
+            title="More details"
+            actions={(
+              <Button variant="ghost" size="sm" aria-expanded={moreOpen} iconLeft={moreOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />} onClick={() => setMoreOpen((v) => !v)}>
+                {moreOpen ? 'Hide' : 'Show'}
+              </Button>
+            )}
+          >
+            {moreOpen ? (
+              <>
+                <InlineField
+                  label="Client Type" field="clientType" type="select" options={CLIENT_TYPE_OPTIONS}
+                  value={opp.clientType || 'new'} editable={canEdit} onSave={saveField}
+                />
+                <InlineField label="Expected Closing" field="expectedClosing" type="date" value={opp.expectedClosing} editable={canEdit} onSave={saveField} />
+                <InlineField label="Source" field="source" value={opp.source} editable={canEdit} onSave={saveField} placeholder="e.g. Outreach, Referral" />
+            <InlineField label="Street" field="street" value={opp.street} editable={canEdit} onSave={saveField} placeholder="Street" />
+            <InlineField label="Street 2" field="street2" value={opp.street2} editable={canEdit} onSave={saveField} placeholder="Apt, suite, etc." />
+            <InlineField label="City" field="city" value={opp.city} editable={canEdit} onSave={saveField} placeholder="City" />
+            <InlineField label="State" field="stateId" value={opp.stateId} editable={canEdit} onSave={saveField} placeholder="State / Region" />
+            <InlineField label="ZIP" field="zip" value={opp.zip} editable={canEdit} onSave={saveField} placeholder="ZIP / Postal code" />
+            <InlineField label="Country" field="countryId" value={opp.countryId} editable={canEdit} onSave={saveField} placeholder="Country" />
+              </>
+            ) : (
+              <p style={{ font: '450 12px/1.45 var(--font)', color: 'var(--fg-4)', margin: 0 }}>
+                Client type, expected closing, source and address.
+              </p>
+            )}
           </Panel>
         </div>
 
@@ -813,15 +941,16 @@ export default function CrmOpportunityDetailV2() {
             />
           )}
 
-          <ActivityPanelV2
-            orgSlug={slug}
-            entityType="crm_opportunity"
-            entityId={opportunityId}
-            refreshKey={activityRefreshKey}
-            canEdit={canEdit}
-          />
         </div>
       </div>
+
+      <OpportunityRequirementModal
+        open={showRequirement}
+        onClose={() => setShowRequirement(false)}
+        opp={opp}
+        currencyCode={currencyCode}
+        onSubmit={submitRequirement}
+      />
 
       {/* ── Delete ── */}
       <ConfirmDialog
