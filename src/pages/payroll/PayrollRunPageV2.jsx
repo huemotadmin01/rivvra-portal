@@ -586,7 +586,9 @@ export default function PayrollRunPageV2() {
       let blob;
       if (type === 'payroll-sheet') {
         blob = await downloadPayrollSheet(orgSlug, selectedRun._id);
-        triggerDownload(blob, `Payroll_${suffix}.xlsx`);
+        // Company name first, so sheets from different companies don't collide in Downloads.
+        const co = (currentCompany?.name || '').replace(/[^a-zA-Z0-9 ]/g, '').trim().replace(/\s+/g, '_');
+        triggerDownload(blob, `${co ? `${co}_` : ''}Payroll_${suffix}.xlsx`);
         showToast('Payroll sheet exported');
       } else if (type === 'pf-csv') {
         // Internal review sheet — NOT the EPFO upload file (that's PF ECR .txt).
