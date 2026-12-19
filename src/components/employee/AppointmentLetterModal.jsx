@@ -48,6 +48,8 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
   const [bondMonths, setBondMonths] = useState('12');
   const [bondAmount, setBondAmount] = useState('100000');
   const [bondBusy, setBondBusy] = useState(false);
+  // 2026-12-19: the commitment can start later than joining (an existing employee signing today). Blank = joining date.
+  const [bondStart, setBondStart] = useState('');
 
   useEffect(() => {
     if (!show || !orgSlug || !employee?._id) return;
@@ -87,14 +89,14 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
     let cancelled = false;
     const t = setTimeout(() => {
       setBondBusy(true);
-      employeeApi.getLetterPrefill(orgSlug, employee._id, 'bond', { commitmentMonths: bondMonths, bondAmount })
+      employeeApi.getLetterPrefill(orgSlug, employee._id, 'bond', { commitmentMonths: bondMonths, bondAmount, ...(bondStart ? { commitmentStartDate: bondStart } : {}) })
         .then((pr) => { if (!cancelled && pr?.success) setPrefillRes((prev) => (prev ? { ...prev, prefill: pr.prefill, bondTerms: pr.bondTerms } : pr)); })
         .catch(() => {})
         .finally(() => { if (!cancelled) setBondBusy(false); });
     }, 350);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [show, kind, orgSlug, employee?._id, bondMonths, bondAmount, bondOk]);
-  useEffect(() => { if (show && kind === 'bond') { setBondMonths('12'); setBondAmount('100000'); } }, [show, kind, employee?._id]);
+  }, [show, kind, orgSlug, employee?._id, bondMonths, bondAmount, bondStart, bondOk]);
+  useEffect(() => { if (show && kind === 'bond') { setBondMonths('12'); setBondAmount('100000'); setBondStart(''); } }, [show, kind, employee?._id]);
 
   if (!show) return null;
   const p = prefillRes?.prefill || {};
@@ -110,7 +112,7 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
     setSending(true);
     try {
       // Re-fetch with the signatory typed here so the printed name/designation match the signer
-      const pr = await employeeApi.getLetterPrefill(orgSlug, employee._id, kind, { signatoryName: signatoryName.trim(), signatoryDesignation: signatoryDesignation.trim(), ...(kind === 'bond' ? { commitmentMonths: bondMonths, bondAmount } : {}) });
+      const pr = await employeeApi.getLetterPrefill(orgSlug, employee._id, kind, { signatoryName: signatoryName.trim(), signatoryDesignation: signatoryDesignation.trim(), ...(kind === 'bond' ? { commitmentMonths: bondMonths, bondAmount, ...(bondStart ? { commitmentStartDate: bondStart } : {}) } : {}) });
       if (!pr?.success) throw new Error(pr?.error || 'Could not build the letter');
       const name = pr.employee?.name || employee.fullName || employee.name || 'Employee';
       const res = await signApi.createRequest(orgSlug, {
@@ -202,12 +204,21 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
                   <div>
                     <label className="text-xs font-medium text-dark-300 mb-1 block">Commitment period (months) <span className="text-red-400">*</span></label>
                     <input type="number" min="1" max="60" step="1" value={bondMonths} onChange={(e) => setBondMonths(e.target.value)} className="w-full px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white" />
-                    <div className="text-[11px] text-dark-400 mt-1">1 to 60 months, counted from the date of joining.</div>
+                    <div className="text-[11px] text-dark-400 mt-1">1 to 60 months, counted from the start date below.</div>
                   </div>
                   <div>
                     <label className="text-xs font-medium text-dark-300 mb-1 block">Amount if they leave early (INR) <span className="text-red-400">*</span></label>
                     <input type="number" min="1" step="1" value={bondAmount} onChange={(e) => setBondAmount(e.target.value)} className="w-full px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white" />
                     <div className="text-[11px] text-dark-400 mt-1">Whole rupees. Printed in figures and in words.</div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="text-xs font-medium text-dark-300 mb-1 block">Commitment starts on <span className="text-red-400">*</span></label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input type="date" min={prefillRes?.bondTerms?.joiningDate || undefined} value={bondStart || prefillRes?.bondTerms?.commitmentStartDate || ''} onChange={(e) => setBondStart(e.target.value)} className="px-3 py-2 bg-dark-800 border border-dark-700 rounded-lg text-sm text-white" />
+                      <button type="button" onClick={() => setBondStart(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10))} className="px-2.5 py-1.5 text-xs rounded-lg border border-dark-700 text-dark-200 hover:bg-dark-800">Today</button>
+                      <button type="button" onClick={() => setBondStart('')} className="px-2.5 py-1.5 text-xs rounded-lg border border-dark-700 text-dark-200 hover:bg-dark-800">Date of joining</button>
+                    </div>
+                    <div className="text-[11px] text-dark-400 mt-1">Starts at the date of joining. For someone already working with us, pick the date the commitment should count from. It cannot be before the date of joining.</div>
                   </div>
                   {!bondOk && <div className="sm:col-span-2 text-[12px] text-red-300">Enter a whole number of months (1 to 60) and an amount above zero.</div>}
                 </div>
@@ -222,10 +233,11 @@ export default function AppointmentLetterModal({ show, onClose, orgSlug, employe
                 {kind === 'bond' ? (
                   <>
                     <Row k="Commitment period" v={p.commitment_period} />
+                    <Row k="Commitment starts" v={p.commitment_start_date} />
                     <Row k="Commitment ends" v={p.commitment_end_date} />
                     <Row k="Amount" v={p.bond_amount ? `INR ${p.bond_amount} (Rupees ${p.bond_amount_words} only)` : ''} />
                     <Row k="Date of issue" v={p.date_of_issue} />
-                    <p className="text-[11px] text-dark-500 pt-1">The period is counted from the date of joining (for someone moved to full-time, the full-time start date) and ends the day before the same date that many months later. The rest of the wording is the fixed text of the Sign template.</p>
+                    <p className="text-[11px] text-dark-500 pt-1">The period is counted from the commitment start date you choose (at first the date of joining; for someone moved to full-time, the full-time start date) and ends the day before the same date that many months later. The rest of the wording is the fixed text of the Sign template.</p>
                   </>
                 ) : kind === 'nda' ? (
                   <>
